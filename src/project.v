@@ -15,13 +15,24 @@ module tt_um_ccnc (
     input  wire       clk,      // clock
     input  wire       rst_n     // reset_n - low to reset
 );
-
+  reg [7:0] x_o;
+  reg [7:0] y_o;
+  reg ready;
+  assign uio_oe = 8'b0100000;
+  assign uio_out[1] = ready ? 1'b1 : 1'b0; 
+  input_ccnc input_ccnc_inst (
+      .clk          (clk),
+      .rst_n        (rst_n),
+      .in           (ui_in),
+      .active_input (uio_in[0]), // Use the first bit of uio_in as active_input for simplicity
+      .x_o          (x_o),
+      .y_o          (y_o),
+      .ready        (ready) // Not used in this top-level module
+  );
   // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  assign uo_out  = x_o ^ y_o;  // Example: ou_out is the sum of ui_in and uio_in
 
   // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  wire _unused = &{ena, 1'b0};
 
 endmodule

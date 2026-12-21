@@ -9,12 +9,11 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Explain how your project works
+Uses Cordic algorithm to convert complex number in 8 bit format (cartesic: int8, polar: uint8 for radius, uint8 for angle (value times 2 pi divided by 265))
 
 ## How to test
 
-Explain how to use your project
-
+Function will be tested against gold standard python model.
 ## External hardware
 
 List external hardware used in your project (e.g. PMOD, LED display, etc), if any

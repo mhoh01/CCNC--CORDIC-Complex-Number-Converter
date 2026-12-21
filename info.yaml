@@ -18,34 +18,34 @@ project:
   # Don't forget to also update `PROJECT_SOURCES` in test/Makefile.
   source_files:
     - "project.v"
-    - "input_ccnc.v"
+    - "ccnc.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "x_in"
+  ui[1]: "x_in"
+  ui[2]: "x_in"
+  ui[3]: "x_in"
+  ui[4]: "y_in"
+  ui[5]: "y_in"
+  ui[6]: "y_in"
+  ui[7]: "y_in"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "r_out"
+  uo[1]: "r_out"
+  uo[2]: "r_out"
+  uo[3]: "r_out"
+  uo[4]: "theta_out"
+  uo[5]: "theta_out"
+  uo[6]: "theta_out"
+  uo[7]: "theta_out"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
+  uio[0]: "valid_in"
+  uio[1]: "valid_out"
   uio[2]: ""
   uio[3]: ""
   uio[4]: ""

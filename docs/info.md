@@ -9,7 +9,7 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Uses Cordic algorithm to convert complex number in 8 bit format (cartesic: int8, polar: uint8 for radius, uint8 for angle (value times 2 pi divided by 265))
+Uses Cordic algorithm to convert complex number in 4 bit format (cartesic: int8, polar: uint4 for radius, uint4 for angle (value times 2 pi divided by 16))
 
 ## How to test
 

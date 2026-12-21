@@ -22,7 +22,7 @@ module tt_um_ccnc (
   wire       valid_out;
 
   // Pipelined 4-bit CORDIC (12-cycle latency, 1 sample/clock throughput)
-  cordic_4bit_pipelined cordic_inst (
+  ccnc_4bit ccnc_4bit_inst (
       .clk       (clk),
       .rst_n     (rst_n),
       .valid_in  (uio_in[0]),            // uio[0]: valid_in (input)

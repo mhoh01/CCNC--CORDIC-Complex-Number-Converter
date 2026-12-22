@@ -46,7 +46,7 @@ pinout:
   # Bidirectional pins
   uio[0]: "valid_in"
   uio[1]: "valid_out"
-  uio[2]: ""
+  uio[2]: "ready"
   uio[3]: ""
   uio[4]: ""
   uio[5]: ""

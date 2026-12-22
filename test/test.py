@@ -3,13 +3,16 @@
 
 import math
 import random
-from collections import deque
 
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, FallingEdge, ReadOnly, RisingEdge
 
-LATENCY = 12
+# Iterative ccnc_4bit: 1 (load) + 9 (iterations) + 5 (K-scaling) = 15 cycles.
+# Set both to 12 only if simulating the 12-stage pipelined version instead.
+LATENCY = 15
+SAMPLE_PERIOD = 15
+
 ANGLE_LUT = (1024, 605, 319, 162, 81, 41, 20, 10, 5)
 EXPECTED_UIO_OE = 0b0000_0010  # uio[1] = valid_out (output), rest = input
 
@@ -26,7 +29,7 @@ def golden_cartesian_to_polar(x_in: int, y_in: int) -> tuple[int, int]:
 
 
 def cordic_4bit_ref(x_in: int, y_in: int) -> tuple[int, int]:
-    """Bit-exact Python model of cordic_4bit_pipelined (Q9, 9 iter, k_fixed=155)."""
+    """Bit-exact Python model of ccnc_4bit (Q9, 9 iter, k_fixed=155)."""
     x = int(x_in) << 9
     y = int(y_in) << 9
     z = 0
@@ -66,7 +69,7 @@ def circular_angle_diff(a: int, b: int) -> int:
 
 
 # =============================================================================
-# Pin packing / driving helpers
+# Pin packing / stream helpers
 # =============================================================================
 def pack_ui_in(x: int, y: int) -> int:
     """ui_in[3:0] = signed int4 x, ui_in[7:4] = signed int4 y."""
@@ -77,6 +80,23 @@ def pack_uio_in(valid_in: bool, rng: random.Random) -> int:
     """uio_in[0] = valid_in; inject random noise on unused bits uio_in[7:1]."""
     unused_noise = rng.randint(0, 0x7F)
     return (unused_noise << 1) | int(valid_in)
+
+
+def make_spaced_stream(
+    samples: list[tuple[bool, int, int]],
+    period: int,
+    rng: random.Random,
+) -> list[tuple[bool, int, int]]:
+    """
+    Emit one (valid_in, x, y) entry every `period` cycles and fill the
+    remaining `period - 1` cycles with invalid garbage (valid_in=0).
+    """
+    stream = []
+    for v_in, x_in, y_in in samples:
+        stream.append((v_in, x_in, y_in))
+        for _ in range(period - 1):
+            stream.append((False, rng.randint(-8, 7), rng.randint(-8, 7)))
+    return stream
 
 
 async def reset_dut(dut):
@@ -111,19 +131,23 @@ async def run_and_check_stream(
     max_allowed_golden_err: int = 0,
 ):
     """
-    Drive one (valid_in, x, y) entry per clock cycle, flush the pipeline, and check:
-      - uio_oe and unused uio_out bits on every cycle
-      - exact 12-cycle delay of valid_out (both valid=1 and invalid=0 bubbles)
-      - bit-exact r_out/angle_out against cordic_4bit_ref
+    Drive one (valid_in, x, y) entry per clock cycle against the iterative FSM:
+      - uio_oe and unused uio_out bits checked on every cycle
+      - valid_in accepted only when idle; ignored while busy
+      - valid_out checked to pulse for 1 cycle exactly LATENCY cycles after acceptance
+      - bit-exact r_out/angle_out check against cordic_4bit_ref
       - error statistics against golden_cartesian_to_polar (angle ignored at (0, 0))
     """
-    # 11 preloaded invalid slots -> sample driven on cycle 0 exits on cycle 11
-    pipe = deque([(False, 0, 0)] * (LATENCY - 1))
     flush = [(False, rng.randint(-8, 7), rng.randint(-8, 7)) for _ in range(LATENCY)]
     full_stream = list(stream) + flush
 
+    # Mirrors iterative FSM state: busy == 0 means ST_IDLE
+    busy_cycles = 0
+    in_flight = None
+
     valid_checked = 0
     invalid_checked = 0
+    ignored_busy = 0
     angle_checked = 0
 
     exact_r_matches = 0
@@ -145,8 +169,22 @@ async def run_and_check_stream(
         await RisingEdge(dut.clk)
         await ReadOnly()
 
-        pipe.append((v_in, x_in, y_in))
-        exp_valid, exp_x, exp_y = pipe.popleft()
+        # Advance reference FSM model for this rising edge
+        exp_valid = False
+        exp_x = 0
+        exp_y = 0
+        if busy_cycles == 0:
+            if v_in:
+                in_flight = (x_in, y_in)
+                busy_cycles = LATENCY - 1
+        else:
+            if v_in:
+                ignored_busy += 1
+            busy_cycles -= 1
+            if busy_cycles == 0:
+                exp_valid = True
+                exp_x, exp_y = in_flight
+                in_flight = None
 
         uio_oe = int(dut.uio_oe.value)
         uio_out = int(dut.uio_out.value)
@@ -164,7 +202,7 @@ async def run_and_check_stream(
             f"[{label}] cycle {cycle}: unused uio_out bits non-zero: {uio_out:#010b}"
         )
 
-        # 2. Pipeline timing / valid_out check
+        # 2. Iterative timing / valid_out check
         assert valid_out == int(exp_valid), (
             f"[{label}] cycle {cycle}: valid_out={valid_out}, expected {int(exp_valid)} "
             f"(for input x={exp_x}, y={exp_y})"
@@ -211,12 +249,18 @@ async def run_and_check_stream(
                 f"for (x={exp_x}, y={exp_y}): got={angle_out}, gold={gold_a}"
             )
 
+    r_pct = (exact_r_matches / valid_checked * 100) if valid_checked else 0.0
+    r_mean = (sum_r_err / valid_checked) if valid_checked else 0.0
+    a_pct = (exact_a_matches / angle_checked * 100) if angle_checked else 0.0
+    a_mean = (sum_a_err / angle_checked) if angle_checked else 0.0
+
     dut._log.info(
-        f"[{label}] PASSED | valid={valid_checked}, invalid={invalid_checked} | "
-        f"r exact={exact_r_matches}/{valid_checked} ({exact_r_matches / valid_checked * 100:.1f}%), "
-        f"mean={sum_r_err / valid_checked:.4f} LSB, max={max_r_err} LSB, worst={worst_r} | "
-        f"angle exact={exact_a_matches}/{angle_checked} ({exact_a_matches / angle_checked * 100:.1f}%), "
-        f"mean={sum_a_err / angle_checked:.4f} LSB, max={max_a_err} LSB, worst={worst_a}"
+        f"[{label}] PASSED | valid={valid_checked}, invalid={invalid_checked}, "
+        f"ignored_busy={ignored_busy} | "
+        f"r exact={exact_r_matches}/{valid_checked} ({r_pct:.1f}%), "
+        f"mean={r_mean:.4f} LSB, max={max_r_err} LSB, worst={worst_r} | "
+        f"angle exact={exact_a_matches}/{angle_checked} ({a_pct:.1f}%), "
+        f"mean={a_mean:.4f} LSB, max={max_a_err} LSB, worst={worst_a}"
     )
 
 
@@ -225,42 +269,41 @@ async def run_and_check_stream(
 # =============================================================================
 @cocotb.test()
 async def test_random_with_invalid_inputs(dut):
-    """Random mix of valid samples and invalid garbage cycles (valid_in=0)."""
+    """Random mix of valid and invalid slots, spaced by SAMPLE_PERIOD cycles."""
     rng = random.Random(42)
     clock = Clock(dut.clk, 10, unit="us")
     cocotb.start_soon(clock.start())
 
     await reset_dut(dut)
 
-    # Random stream (~65% valid, ~35% invalid carrying random (x, y) garbage)
-    stream = [
+    # Random slots (~65% valid, ~35% invalid carrying random garbage)
+    slots = [
         (rng.random() < 0.65, rng.randint(-8, 7), rng.randint(-8, 7))
-        for _ in range(500)
+        for _ in range(120)
     ]
+    stream = make_spaced_stream(slots, SAMPLE_PERIOD, rng)
 
-    # Add isolated single-cycle valid pulses surrounded by invalid cycles
+    # Add isolated edge-case valid pulses surrounded by invalid cycles
     for x, y in [(-8, -8), (7, 7), (-8, 0), (0, -8), (0, 0), (3, 4)]:
-        stream.extend([(False, rng.randint(-8, 7), rng.randint(-8, 7))] * 3)
-        stream.append((True, x, y))
-        stream.extend([(False, rng.randint(-8, 7), rng.randint(-8, 7))] * 3)
+        stream.extend([(False, rng.randint(-8, 7), rng.randint(-8, 7))] * 5)
+        stream.extend(make_spaced_stream([(True, x, y)], SAMPLE_PERIOD, rng))
 
     await run_and_check_stream(dut, stream, "random_with_invalid", rng)
 
 
 @cocotb.test()
 async def test_fast_back_to_back_stream(dut):
-    """Zero-gap back-to-back stream: 1 new input per clock across all 256 int4 pairs."""
+    """All 256 int4 pairs, extreme jumps, and random burst: 1 input every SAMPLE_PERIOD cycles."""
     rng = random.Random(123)
     clock = Clock(dut.clk, 10, unit="us")
     cocotb.start_soon(clock.start())
 
     await reset_dut(dut)
 
-    # Every single (x, y) combination in shuffled order, back-to-back
+    # Every single (x, y) combination in shuffled order
     all_pairs = [(True, x, y) for x in range(-8, 8) for y in range(-8, 8)]
     rng.shuffle(all_pairs)
 
-    # Follow directly with sharp quadrant-to-quadrant jumps + random burst (no gaps)
     extreme_jumps = [
         (True, -8, -8),
         (True, 7, 7),
@@ -273,12 +316,32 @@ async def test_fast_back_to_back_stream(dut):
         (True, 0, 0),
         (True, -1, -1),
     ]
-    random_burst = [(True, rng.randint(-8, 7), rng.randint(-8, 7)) for _ in range(256)]
+    random_burst = [(True, rng.randint(-8, 7), rng.randint(-8, 7)) for _ in range(64)]
 
-    # Run back-to-back with no reset between phases to test full 1-sample/clock throughput
-    await run_and_check_stream(
-        dut, all_pairs + extreme_jumps + random_burst, "fast_back_to_back", rng
+    stream = make_spaced_stream(
+        all_pairs + extreme_jumps + random_burst, SAMPLE_PERIOD, rng
     )
+    await run_and_check_stream(dut, stream, "spaced_all_pairs", rng)
+
+
+@cocotb.test()
+async def test_busy_ignores_early_valid_in(dut):
+    """Spurious valid_in=1 pulses while busy (including cycle 12) must be ignored."""
+    rng = random.Random(77)
+    clock = Clock(dut.clk, 10, unit="us")
+    cocotb.start_soon(clock.start())
+
+    await reset_dut(dut)
+
+    stream = make_spaced_stream([(True, 3, 4)], SAMPLE_PERIOD, rng)
+    # Inject valid_in=1 during ST_ITER and ST_SCALE (cycles 1, 5, 9, 12, 14)
+    for busy_idx in (1, 5, 9, 12, 14):
+        stream[busy_idx] = (True, -8, -8)
+
+    # Follow with a normal sample to verify clean recovery on cycle 15
+    stream.extend(make_spaced_stream([(True, -7, 6)], SAMPLE_PERIOD, rng))
+
+    await run_and_check_stream(dut, stream, "busy_ignores_early_valid", rng)
 
 
 @cocotb.test()

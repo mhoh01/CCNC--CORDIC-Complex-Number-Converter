@@ -2,8 +2,6 @@
 
 // =============================================================================
 // Iterativer 4-Bit Fixed-Point CORDIC (Vectoring-Modus, zirkulares System)
-// Bit-exakte, flächenoptimierte Umsetzung der Q9-Python-Referenz für 1x1-Tile:
-//   frac_bits = 9 (scale = 512), iterations = 9, k_bits = 8
 //   k_fixed   = 155 (0b10011011 = 2^-1 + 2^-4 + 2^-5 + 2^-7 + 2^-8)
 //
 // Ein-/Ausgänge:
@@ -41,12 +39,12 @@ module ccnc_4bit (
     reg [3:0]         step;
     reg signed [14:0] x, y, z;
 
-    // Input-Skalierung ins interne Q9-Format (Sign-Extension vor Negierung von -8!)
+    // Input-Skalierung (Sign-Extension vor Negierung von -8!)
     wire signed [14:0] x_q9 = $signed({{2{x_in[3]}}, x_in, 9'b0});
     wire signed [14:0] y_q9 = $signed({{2{y_in[3]}}, y_in, 9'b0});
 
     // -------------------------------------------------------------------------
-    // Gemeinsame Lookup-Tabelle für Shift-Weite und Drehwinkel (alpha_i in Q9)
+    // Gemeinsame Lookup-Tabelle für Shift-Weite und Drehwinkel
     // -------------------------------------------------------------------------
     reg [3:0]         shift_amt;
     reg signed [14:0] alpha;

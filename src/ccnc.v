@@ -8,6 +8,8 @@
 //   valid_in   : 1-Bit, Start-Puls (wird in ST_IDLE übernommen; während der
 //                Berechnung werden weitere Eingänge ignoriert)
 //   x_in, y_in : 4-Bit Zweierkomplement (signed [-8 .. 7])
+//   ready      : 1-Bit, High (1), wenn das Modul in ST_IDLE ist und ein neues
+//                Sample annehmen kann (0 während ST_ITER / ST_SCALE)
 //   valid_out  : 1-Bit, 1-Takt-Puls, sobald r_out/angle_out gültig sind
 //   r_out      : 4-Bit unsigned [0 .. 11] (gesättigt auf max. 15)
 //   angle_out  : 4-Bit unsigned [0 .. 15] (2*pi = 16)
@@ -23,6 +25,7 @@ module ccnc_4bit (
     input  wire              valid_in,
     input  wire signed [3:0] x_in,
     input  wire signed [3:0] y_in,
+    output wire              ready,
     output reg               valid_out,
     output reg         [3:0] r_out,
     output reg         [3:0] angle_out
@@ -38,6 +41,9 @@ module ccnc_4bit (
     reg [1:0]         state;
     reg [3:0]         step;
     reg signed [14:0] x, y, z;
+
+    // ready ist High, sobald das Modul im Leerlauf ist (0 zusätzliche FFs)
+    assign ready = (state == ST_IDLE);
 
     // Input-Skalierung (Sign-Extension vor Negierung von -8!)
     wire signed [14:0] x_q9 = $signed({{2{x_in[3]}}, x_in, 9'b0});

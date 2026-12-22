@@ -108,7 +108,7 @@ async def run_and_check_stream(
     stream: list[tuple[bool, int, int]],
     label: str,
     rng: random.Random,
-    max_allowed_golden_err: int = 1,
+    max_allowed_golden_err: int = 0,
 ):
     """
     Drive one (valid_in, x, y) entry per clock cycle, flush the pipeline, and check:

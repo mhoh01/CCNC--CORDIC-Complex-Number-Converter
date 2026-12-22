@@ -12,7 +12,7 @@
 //                Sample annehmen kann (0 während ST_ITER / ST_SCALE)
 //   valid_out  : 1-Bit, 1-Takt-Puls, sobald r_out/angle_out gültig sind
 //   r_out      : 4-Bit unsigned [0 .. 11] (gesättigt auf max. 15)
-//   angle_out  : 4-Bit unsigned [0 .. 15] (2*pi = 16)
+//   angle_out  : 4-Bit unsigned [0 .. 15] (2*pi = 16; für (0,0) fest 0)
 //
 // Timing:
 //   Latenz    : 15 Taktzyklen (1 Laden + 9 Iterationen + 5 K-Skalierungsschritte)
@@ -32,7 +32,7 @@ module ccnc_4bit (
 );
 
     // -------------------------------------------------------------------------
-    // Zustandsdefinitionen und interne Register (gesamt: 60 Flip-Flops)
+    // Zustandsdefinitionen und interne Register (gesamt: 61 Flip-Flops)
     // -------------------------------------------------------------------------
     localparam [1:0] ST_IDLE  = 2'd0,
                      ST_ITER  = 2'd1,
@@ -41,6 +41,7 @@ module ccnc_4bit (
     reg [1:0]         state;
     reg [3:0]         step;
     reg signed [14:0] x, y, z;
+    reg               is_zero;
 
     // ready ist High, sobald das Modul im Leerlauf ist (0 zusätzliche FFs)
     assign ready = (state == ST_IDLE);
@@ -121,6 +122,7 @@ module ccnc_4bit (
             x         <= 15'sd0;
             y         <= 15'sd0;
             z         <= 15'sd0;
+            is_zero   <= 1'b0;
             r_out     <= 4'd0;
             angle_out <= 4'd0;
             valid_out <= 1'b0;
@@ -132,6 +134,7 @@ module ccnc_4bit (
                 // ST_IDLE: Warten auf valid_in, Input laden + Quadranten-Korrektur
                 ST_IDLE: begin
                     if (valid_in) begin
+                        is_zero <= (x_in == 4'sd0) && (y_in == 4'sd0);
                         if (x_q9 < 15'sd0) begin
                             x <= -x_q9;         // [NEG] Zweierkomplement-Negierung
                             y <= -y_q9;         // [NEG] Zweierkomplement-Negierung
@@ -170,7 +173,8 @@ module ccnc_4bit (
                         else
                             r_out <= r_scaled[3:0];
 
-                        angle_out <= z_scaled[3:0];  // [MASK] Modulo 16 (& 0xF)
+                        // Bei (0, 0) Winkel fest auf 0 setzen (wie math.atan2(0, 0))
+                        angle_out <= is_zero ? 4'd0 : z_scaled[3:0];
                         valid_out <= 1'b1;
                         step      <= 4'd0;
                         state     <= ST_IDLE;

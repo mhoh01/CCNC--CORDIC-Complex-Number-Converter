@@ -43,13 +43,14 @@ Timing & handshake protocol (iterative FSM):
                          be ignored without corrupting the active calculation.
   - Output behavior    : `valid_out` pulses high for exactly 1 clock cycle when
                          the conversion completes (edge 14, i.e. 15th rising edge).
-                         Between completions, uo_out may hold its previous value.
+                         Between completions, uo_out holds its previous value.
 
 Mathematical golden standard & acceptance criteria:
   - Radius : r_gold = round(sqrt(x^2 + y^2)), range [0, 11] for int4 inputs.
   - Angle  : angle_gold = round(atan2(y, x) / (2*pi) * 16) mod 16, range [0, 15].
-  - Origin : For (x, y) = (0, 0), radius MUST be 0; angle is mathematically
-             undefined and excluded from angle assertions.
+  - Origin : For (x, y) = (0, 0), hardware internally detects the origin and
+             forces r_out = 0 and angle_out = 0 (matching math.atan2(0, 0)).
+             All 256 radii and all 256 angles are checked with no exception.
   - Error  : Tested strictly against the 64-bit floating-point golden standard
              with circular wrap-around distance for angle (e.g., dist(15, 1) = 2).
              Maximum permitted error: MAX_ALLOWED_GOLDEN_ERR = 0 LSB.
@@ -58,25 +59,24 @@ Mathematical golden standard & acceptance criteria:
 ----------------
   - test_01_reset_and_idle_behavior:
       Reset clears uo_out/valid_out, sets ready=1 and uio_oe; staying invalid
-      with random garbage inputs keeps ready=1 and never asserts valid_out.
+      with random garbage inputs (incl. (0,0)) keeps ready=1 and valid_out=0.
   - test_02_algorithm_exhaustive_all_256:
       Algorithm accuracy test over every single int4 (x, y) pair (256 total,
-      shuffled), checking radius (256/256), angle (255/255) vs golden, and
-      valid_out/ready timing on every cycle.
+      shuffled), checking radius (256/256), angle (256/256 incl. origin fix),
+      and ready/valid_out timing on every cycle.
   - test_03_sequential_multi_value_streams:
       Multi-value sequencing without resets: (a) max-rate stream every 15 cycles
-      including extreme quadrant jumps, (b) variable idle gaps between samples,
-      and (c) random mix of valid and invalid slots — verifying ready/valid_out
-      handshake on every cycle.
+      including extreme quadrant jumps and (0,0), (b) variable idle gaps, and
+      (c) random mix of valid/invalid slots — checking ready/valid_out.
   - test_04_misinputs_too_fast_and_random:
       Misinput robustness without resets: (a) premature valid_in=1 at every
-      busy offset 1..14 (including cycles 12 and 14), (b) random too-fast bursts
-      inside conversion windows, and (c) valid_in held continuously high for
-      60 cycles with changing (x, y) inputs while ready=0 between acceptances.
+      busy offset 1..14, (b) origin/non-zero conflicting misinputs to confirm
+      internal is_zero cannot be corrupted, (c) random too-fast bursts, and
+      (d) valid_in held high continuously for 60 cycles with changing (x, y).
   - test_05_reset_mid_calculation:
-      Synchronous reset asserted mid-flight during both ST_ITER and ST_SCALE
-      clears uo_out/valid_out, restores ready=1 immediately, suppresses phantom
-      valid_out pulses, and recovers cleanly.
+      Synchronous reset asserted mid-flight during ST_ITER (launching (0,0) to
+      confirm is_zero does not leak) and ST_SCALE, verifying immediate clear,
+      ready=1, zero phantom pulses, and clean recovery on (0,0) and (-6,5).
 """
 
 import math
@@ -89,11 +89,11 @@ from cocotb.triggers import ClockCycles, FallingEdge, ReadOnly, RisingEdge
 # =============================================================================
 # Specification Constants
 # =============================================================================
-LATENCY = 15                    # Total cycles from accepted valid_in to valid_out pulse
-EXPECTED_UIO_OE = 0b0000_0110   # uio[2]=ready (out), uio[1]=valid_out (out); rest=in
+LATENCY = 15                          # Total cycles from accepted valid_in to valid_out pulse
+EXPECTED_UIO_OE = 0b0000_0110         # uio[2]=ready (out), uio[1]=valid_out (out); rest=in
 EXPECTED_UIO_OUT_RESET = 0b0000_0100  # ready=1, valid_out=0, unused=0 after reset
 UNUSED_UIO_OUT_MASK = 0b1111_1001     # uio_out[7:3] and uio_out[0] must remain 0
-MAX_ALLOWED_GOLDEN_ERR = 0      # Maximum allowed error vs floating-point golden (in LSB)
+MAX_ALLOWED_GOLDEN_ERR = 0            # Maximum allowed error vs floating-point golden (in LSB)
 
 
 # =============================================================================
@@ -103,6 +103,7 @@ def golden_cartesian_to_polar(x_in: int, y_in: int) -> tuple[int, int]:
     """
     64-bit floating-point gold standard:
       int4 (x, y) in [-8, 7] -> (uint4 radius in [0, 11], uint4 angle in [0, 15]).
+      For (0, 0), math.atan2(0.0, 0.0) returns 0.0 -> (0, 0).
     """
     r_uint4 = int(round(math.hypot(float(x_in), float(y_in))))
     angle_rad = math.atan2(float(y_in), float(x_in))
@@ -148,7 +149,7 @@ def make_spaced_stream(
 
 
 def check_interface_pins(dut, label: str, cycle: int) -> tuple[int, int, int, int]:
-    """Check uio_oe and unused uio_out bits, then return (r_out, angle_out, valid_out, ready)."""
+    """Check uio_oe and unused uio_out bits; return (r_out, angle_out, valid_out, ready)."""
     uio_oe = int(dut.uio_oe.value)
     uio_out = int(dut.uio_out.value)
     uo_out = int(dut.uo_out.value)
@@ -205,16 +206,12 @@ async def run_and_check_stream(
     """
     Drive one (valid_in, x, y) entry per clock cycle and verify strictly against
     the timing specification and the floating-point gold standard:
-      1. Drives inputs on FallingEdge and samples on RisingEdge + ReadOnly to avoid races.
+      1. Drives inputs on FallingEdge and samples on RisingEdge + ReadOnly.
       2. Checks pin directions and unused output bits on every cycle.
-      3. Tracks only the externally specified IDLE/BUSY timing (no internal CORDIC math):
-         - Accepts valid_in=1 when ready==1 (idle); ignores valid_in=1 while ready==0.
-         - Checks ready is 0 on all 14 busy edges and 1 again on the valid_out edge.
-         - Asserts valid_out pulses high on exactly the LATENCY-th edge after acceptance.
-      4. Compares completed (r_out, angle_out) against golden_cartesian_to_polar
-         (angle excluded at (0, 0) where it is mathematically undefined).
+      3. Tracks IDLE/BUSY timing (ready=0 while busy, ready=1 on IDLE & valid_out).
+      4. Compares ALL completed (r_out, angle_out) pairs — including (0, 0) -> (0, 0) —
+         against golden_cartesian_to_polar.
     """
-    # Append LATENCY invalid cycles to ensure the last accepted input finishes cleanly
     flush = [(False, rng.randint(-8, 7), rng.randint(-8, 7)) for _ in range(LATENCY)]
     full_stream = list(stream) + flush
 
@@ -224,7 +221,6 @@ async def run_and_check_stream(
     valid_checked = 0
     invalid_checked = 0
     ignored_busy = 0
-    angle_checked = 0
 
     exact_r_matches = 0
     exact_a_matches = 0
@@ -236,16 +232,13 @@ async def run_and_check_stream(
     worst_a = None
 
     for cycle, (v_in, x_in, y_in) in enumerate(full_stream):
-        # Drive inputs half a cycle before the capturing rising edge
         await FallingEdge(dut.clk)
         dut.ui_in.value = pack_ui_in(x_in, y_in)
         dut.uio_in.value = pack_uio_in(v_in, rng)
 
-        # Sample settled outputs right after the rising edge
         await RisingEdge(dut.clk)
         await ReadOnly()
 
-        # Advance external timing model (spec: accept only when idle, pulse after LATENCY edges)
         exp_valid = False
         exp_x = 0
         exp_y = 0
@@ -266,13 +259,10 @@ async def run_and_check_stream(
 
         r_out, angle_out, valid_out, ready = check_interface_pins(dut, label, cycle)
 
-        # Verify valid_out timing (must be 1 exactly on completion edge, 0 otherwise)
         assert valid_out == int(exp_valid), (
             f"[{label}] cycle {cycle}: valid_out={valid_out}, expected {int(exp_valid)} "
             f"(in-flight={in_flight}, completed=({exp_x}, {exp_y}))"
         )
-
-        # Verify ready timing (1 when IDLE including the valid_out edge, 0 while BUSY)
         assert ready == exp_ready, (
             f"[{label}] cycle {cycle}: ready={ready}, expected {exp_ready} "
             f"(busy_remaining={busy_remaining}, in-flight={in_flight})"
@@ -284,7 +274,7 @@ async def run_and_check_stream(
 
         valid_checked += 1
 
-        # Verify result against 64-bit floating-point gold standard
+        # Verify both radius and angle (including (0, 0) -> (0, 0)) vs gold standard
         gold_r, gold_a = golden_cartesian_to_polar(exp_x, exp_y)
 
         r_err = abs(gold_r - r_out)
@@ -299,38 +289,35 @@ async def run_and_check_stream(
             f"for (x={exp_x}, y={exp_y}): got={r_out}, gold={gold_r}"
         )
 
-        if not (exp_x == 0 and exp_y == 0):
-            angle_checked += 1
-            a_err = circular_angle_diff(gold_a, angle_out)
-            sum_a_err += a_err
-            if a_err == 0:
-                exact_a_matches += 1
-            if a_err > max_a_err:
-                max_a_err = a_err
-                worst_a = (exp_x, exp_y, gold_a, angle_out)
-            assert a_err <= max_allowed_err, (
-                f"[{label}] cycle {cycle}: angle error {a_err} > {max_allowed_err} LSB "
-                f"for (x={exp_x}, y={exp_y}): got={angle_out}, gold={gold_a}"
-            )
+        a_err = circular_angle_diff(gold_a, angle_out)
+        sum_a_err += a_err
+        if a_err == 0:
+            exact_a_matches += 1
+        if a_err > max_a_err:
+            max_a_err = a_err
+            worst_a = (exp_x, exp_y, gold_a, angle_out)
+        assert a_err <= max_allowed_err, (
+            f"[{label}] cycle {cycle}: angle error {a_err} > {max_allowed_err} LSB "
+            f"for (x={exp_x}, y={exp_y}): got={angle_out}, gold={gold_a}"
+        )
 
     r_pct = (exact_r_matches / valid_checked * 100) if valid_checked else 0.0
     r_mean = (sum_r_err / valid_checked) if valid_checked else 0.0
-    a_pct = (exact_a_matches / angle_checked * 100) if angle_checked else 0.0
-    a_mean = (sum_a_err / angle_checked) if angle_checked else 0.0
+    a_pct = (exact_a_matches / valid_checked * 100) if valid_checked else 0.0
+    a_mean = (sum_a_err / valid_checked) if valid_checked else 0.0
 
     dut._log.info(
         f"[{label}] PASSED | valid={valid_checked}, idle_cycles={invalid_checked}, "
         f"ignored_busy={ignored_busy} | "
         f"r exact={exact_r_matches}/{valid_checked} ({r_pct:.1f}%), "
         f"mean={r_mean:.4f} LSB, max={max_r_err} LSB, worst={worst_r} | "
-        f"angle exact={exact_a_matches}/{angle_checked} ({a_pct:.1f}%), "
+        f"angle exact={exact_a_matches}/{valid_checked} ({a_pct:.1f}%), "
         f"mean={a_mean:.4f} LSB, max={max_a_err} LSB, worst={worst_a}"
     )
 
     return {
         "valid_checked": valid_checked,
         "ignored_busy": ignored_busy,
-        "angle_checked": angle_checked,
         "max_r_err": max_r_err,
         "max_a_err": max_a_err,
     }
@@ -343,17 +330,18 @@ async def run_and_check_stream(
 async def test_01_reset_and_idle_behavior(dut):
     """
     What this tests:
-      - Synchronous active-low reset clears uo_out/valid_out, sets ready=1 and uio_oe.
-      - Holding valid_in=0 for 60 cycles while driving random (x, y) garbage on
-        ui_in and random noise on unused uio_in[7:1] keeps ready=1 and never
-        asserts valid_out.
+      - Synchronous active-low reset clears uo_out/valid_out, sets ready=1
+        and uio_oe = 8'b0000_0110.
+      - Holding valid_in=0 for 60 cycles while driving random (x, y) garbage (incl.
+        (0,0)) keeps ready=1 and never asserts valid_out.
     """
     rng = random.Random(101)
     await start_clock_and_reset(dut)
 
     for cycle in range(60):
+        x_val, y_val = (0, 0) if cycle == 10 else (rng.randint(-8, 7), rng.randint(-8, 7))
         await FallingEdge(dut.clk)
-        dut.ui_in.value = pack_ui_in(rng.randint(-8, 7), rng.randint(-8, 7))
+        dut.ui_in.value = pack_ui_in(x_val, y_val)
         dut.uio_in.value = pack_uio_in(False, rng)
         await RisingEdge(dut.clk)
         await ReadOnly()
@@ -362,18 +350,20 @@ async def test_01_reset_and_idle_behavior(dut):
         assert valid_out == 0, f"Spurious valid_out=1 during idle-only cycle {cycle}"
         assert ready == 1, f"Expected ready=1 during idle-only cycle {cycle}, got {ready}"
 
-    dut._log.info("[idle_only] PASSED | 60 garbage idle cycles kept ready=1 with 0 spurious outputs")
+    dut._log.info(
+        "[idle_only] PASSED | 60 garbage idle cycles kept ready=1 with 0 spurious outputs"
+    )
 
 
 @cocotb.test()
 async def test_02_algorithm_exhaustive_all_256(dut):
     """
-    What this tests (algorithm accuracy):
+    What this tests (algorithm accuracy & origin fix):
       - Converts every single signed int4 (x, y) combination in [-8..7] x [-8..7]
-        (all 256 possible inputs, in shuffled order so adjacent values jump across
-        quadrants, magnitudes, and edge cases like (0,0), axes, and (-8,-8)).
+        (all 256 possible inputs, in shuffled order).
       - Asserts exact match (0 LSB error) against the floating-point gold standard
-        for all 256 radii and all 255 non-zero angles, plus ready/valid_out timing.
+        for ALL 256 radii and ALL 256 angles — including (0, 0) -> (0, 0).
+      - Verifies ready/valid_out timing on every cycle.
     """
     rng = random.Random(202)
     await start_clock_and_reset(dut)
@@ -385,7 +375,6 @@ async def test_02_algorithm_exhaustive_all_256(dut):
     stats = await run_and_check_stream(dut, stream, "exhaustive_all_256", rng)
 
     assert stats["valid_checked"] == 256
-    assert stats["angle_checked"] == 255
     assert stats["ignored_busy"] == 0
 
 
@@ -395,16 +384,15 @@ async def test_03_sequential_multi_value_streams(dut):
     What this tests (multiple values processed back-to-back & with varied timing):
       Runs three sequential phases continuously without resetting between them:
         (a) Max-rate stream: one new input every 15 cycles (zero idle headroom)
-            stepping through extreme quadrant-to-quadrant jumps and random values.
+            stepping through extreme quadrant-to-quadrant jumps, (0, 0), and random values.
         (b) Variable idle gaps: random extra idle delays (0, 1, 2, 5, 15, 23 cycles)
             carrying garbage values between consecutive valid inputs.
-        (c) Mixed valid/invalid slots: ~65% valid and ~35% skipped slots to verify
-            repeated idle-to-busy-to-idle transitions and ready/valid_out handshake.
+        (c) Mixed valid/invalid slots: ~65% valid and ~35% skipped slots — checking
+            ready and valid_out on every cycle.
     """
     rng = random.Random(303)
     await start_clock_and_reset(dut)
 
-    # (a) Max-rate stream (exact 15-cycle period) with sharp quadrant jumps + random burst
     extreme_jumps = [
         (True, -8, -8),
         (True, 7, 7),
@@ -416,6 +404,7 @@ async def test_03_sequential_multi_value_streams(dut):
         (True, 0, 7),
         (True, 0, 0),
         (True, -1, -1),
+        (True, 0, 0),
         (True, 1, 0),
         (True, -1, 0),
     ]
@@ -423,7 +412,6 @@ async def test_03_sequential_multi_value_streams(dut):
     stream = make_spaced_stream(extreme_jumps + random_burst, LATENCY, rng)
     expected_valid = len(extreme_jumps) + len(random_burst)
 
-    # (b) Variable idle gaps between valid samples
     gap_choices = (0, 1, 2, 5, 15, 23)
     for _ in range(40):
         extra_gap = rng.choice(gap_choices)
@@ -433,7 +421,6 @@ async def test_03_sequential_multi_value_streams(dut):
         stream.extend(make_spaced_stream([sample], LATENCY, rng))
         expected_valid += 1
 
-    # (c) Random mix of valid (~65%) and skipped invalid (~35%) slots
     mixed_slots = [
         (rng.random() < 0.65, rng.randint(-8, 7), rng.randint(-8, 7))
         for _ in range(60)
@@ -451,16 +438,14 @@ async def test_04_misinputs_too_fast_and_random(dut):
     """
     What this tests (misinputs — too fast & randomly timed):
       Verifies the FSM ignores premature valid_in=1 pulses and changing garbage
-      data while busy (ready=0), without losing or corrupting the active conversion:
-        (a) Systematic busy-offset sweep: injects one conflicting valid_in=1
-            misinput at EVERY busy cycle offset 1..14 (covers ST_ITER, ST_SCALE,
-            cycle 12, and cycle 14 right before valid_out).
-        (b) Random too-fast bursts: injects multiple random valid_in=1 pulses at
-            random offsets within 20 conversion windows.
-        (c) Continuous / stuck-high valid_in=1 for 60 cycles with new random (x, y)
-            every cycle: must accept only on idle cycles (0, 15, 30, 45) and ignore
-            all 56 busy cycles in between.
-        (d) Clean recovery: submits a final normal sample right afterward.
+      data while busy (ready=0), without losing or corrupting the active conversion
+      or its internal is_zero flag:
+        (a) Systematic busy-offset sweep: conflicting valid_in=1 at EVERY offset 1..14.
+        (b) Origin conflict sweep: premature (0,0) during (3,4) and (3,4) during (0,0)
+            at offsets 1, 7, and 14.
+        (c) Random too-fast bursts inside 20 consecutive conversion windows.
+        (d) Continuous / stuck-high valid_in=1 for 60 cycles (accepts only 0, 15, 30, 45).
+        (e) Clean recovery sample immediately afterward.
     """
     rng = random.Random(404)
     await start_clock_and_reset(dut)
@@ -471,15 +456,22 @@ async def test_04_misinputs_too_fast_and_random(dut):
 
     # (a) One premature conflicting misinput at every single busy cycle offset 1..14
     for offset in range(1, LATENCY):
-        orig = (3, 4)
-        bad = (-8, -8)  # Distinct golden (r, angle) so any overwrite fails loudly
-        slot = make_spaced_stream([(True, orig[0], orig[1])], LATENCY, rng)
-        slot[offset] = (True, bad[0], bad[1])
+        slot = make_spaced_stream([(True, 3, 4)], LATENCY, rng)
+        slot[offset] = (True, -8, -8)
         stream.extend(slot)
         expected_valid += 1
         expected_ignored += 1
 
-    # (b) Random too-fast bursts inside 20 consecutive conversion windows
+    # (b) Origin vs non-zero premature misinputs to protect internal is_zero
+    for orig, bad in [((0, 0), (3, 4)), ((3, 4), (0, 0))]:
+        for offset in (1, 7, 14):
+            slot = make_spaced_stream([(True, orig[0], orig[1])], LATENCY, rng)
+            slot[offset] = (True, bad[0], bad[1])
+            stream.extend(slot)
+            expected_valid += 1
+            expected_ignored += 1
+
+    # (c) Random too-fast bursts inside 20 consecutive conversion windows
     for _ in range(20):
         slot = make_spaced_stream(
             [(True, rng.randint(-8, 7), rng.randint(-8, 7))], LATENCY, rng
@@ -491,13 +483,13 @@ async def test_04_misinputs_too_fast_and_random(dut):
         stream.extend(slot)
         expected_valid += 1
 
-    # (c) Continuous valid_in=1 held high for 60 cycles (4 x 15-cycle periods)
+    # (d) Continuous valid_in=1 held high for 60 cycles (4 x 15-cycle periods)
     for _ in range(4 * LATENCY):
         stream.append((True, rng.randint(-8, 7), rng.randint(-8, 7)))
     expected_valid += 4
     expected_ignored += 4 * (LATENCY - 1)
 
-    # (d) Clean recovery sample immediately after stuck-high burst
+    # (e) Clean recovery sample immediately after stuck-high burst
     stream.extend(make_spaced_stream([(True, -7, 6)], LATENCY, rng))
     expected_valid += 1
 
@@ -510,21 +502,19 @@ async def test_04_misinputs_too_fast_and_random(dut):
 async def test_05_reset_mid_calculation(dut):
     """
     What this tests (abort & recovery via synchronous reset):
-      - Starts a valid conversion, confirms ready drops to 0, and asserts rst_n=0
-        mid-calculation during ST_ITER (cycle 5). Verifies uo_out/valid_out clear,
-        ready returns to 1 immediately, and 20 subsequent idle cycles keep ready=1
-        with zero phantom valid_out pulses.
-      - Repeats during ST_SCALE (cycle 12).
-      - Runs a fresh valid conversion afterward and verifies exact golden output.
+      - Launches (0, 0) and aborts in ST_ITER (cycle 5) to confirm internal
+        is_zero is cleared cleanly on reset.
+      - Repeats with (7, -7) aborted in ST_SCALE (cycle 12).
+      - Confirms clean recovery with (0, 0) followed by (-6, 5) — verifying exact
+        golden output (0, 0) and then (-6, 5).
     """
     rng = random.Random(505)
     await start_clock_and_reset(dut)
 
     for phase, abort_cycle, sample in [
-        ("abort_in_ST_ITER", 5, (-8, -8)),
+        ("abort_origin_in_ST_ITER", 5, (0, 0)),
         ("abort_in_ST_SCALE", 12, (7, -7)),
     ]:
-        # Launch valid conversion (edge 0) and confirm ready drops to 0
         await FallingEdge(dut.clk)
         dut.ui_in.value = pack_ui_in(sample[0], sample[1])
         dut.uio_in.value = pack_uio_in(True, rng)
@@ -536,14 +526,12 @@ async def test_05_reset_mid_calculation(dut):
             f"got ready={ready}, valid_out={valid_out}"
         )
 
-        # Let FSM advance into the target phase
         for _ in range(abort_cycle - 1):
             await FallingEdge(dut.clk)
             dut.ui_in.value = pack_ui_in(rng.randint(-8, 7), rng.randint(-8, 7))
             dut.uio_in.value = pack_uio_in(False, rng)
             await RisingEdge(dut.clk)
 
-        # Assert synchronous active-low reset mid-calculation
         await FallingEdge(dut.clk)
         dut.rst_n.value = 0
         dut.uio_in.value = pack_uio_in(False, rng)
@@ -552,11 +540,11 @@ async def test_05_reset_mid_calculation(dut):
 
         assert int(dut.uo_out.value) == 0, f"[{phase}] uo_out not cleared on mid-flight reset"
         assert int(dut.uio_out.value) == EXPECTED_UIO_OUT_RESET, (
-            f"[{phase}] expected uio_out={EXPECTED_UIO_OUT_RESET:#010b} (ready=1, valid_out=0) "
-            f"on mid-flight reset, got {int(dut.uio_out.value):#010b}"
+            f"[{phase}] expected uio_out={EXPECTED_UIO_OUT_RESET:#010b} "
+            f"(ready=1, valid_out=0) on mid-flight reset, "
+            f"got {int(dut.uio_out.value):#010b}"
         )
 
-        # Release reset and ensure ready stays 1 with no phantom valid_out for 20 idle cycles
         await FallingEdge(dut.clk)
         dut.rst_n.value = 1
         for idle_cyc in range(20):
@@ -575,8 +563,8 @@ async def test_05_reset_mid_calculation(dut):
             assert valid_out == 0, f"[{phase}] phantom valid_out on post-reset cycle {idle_cyc}"
             assert ready == 1, f"[{phase}] expected ready=1 on post-reset cycle {idle_cyc}"
 
-    # Confirm clean normal operation after mid-flight resets
+    recovery_stream = make_spaced_stream([(True, 0, 0), (True, -6, 5)], LATENCY, rng)
     stats = await run_and_check_stream(
-        dut, [(True, -6, 5)], "post_reset_recovery", rng
+        dut, recovery_stream, "post_reset_recovery", rng
     )
-    assert stats["valid_checked"] == 1
+    assert stats["valid_checked"] == 2

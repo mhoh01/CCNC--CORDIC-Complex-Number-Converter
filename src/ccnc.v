@@ -54,12 +54,12 @@ module ccnc_4bit (
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
     logic signed [14:0] addxa, addya, addza, addxb, addyb, addzb;
+    assign    x_d = addxa+addxb;
+    assign    y_d = addya+addyb;
+    assign    z_d = addza+addzb;
     //combinatorical logic
     always_comb begin
         state_d = state_q;
-        x_d = addxa+addxb;
-        y_d = addya+addyb;
-        z_d = addza+addzb;
         r_d = r_q;
         angle_d = angle_q;
         case (state_q)

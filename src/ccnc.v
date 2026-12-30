@@ -215,12 +215,12 @@ module ccnc_4bit (
                 x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
                 z_d = z_q;
-                if (y_q > 15'sd7680) begin
+                if (y_d > 15'sd7680) begin
                     r_d = 4'd15;
-                end else if (y_q < 15'sd0) begin
+                end else if (y_d < 15'sd0) begin
                     r_d = 4'd0;
                 end else begin
-                    r_d = y_q[12:9];
+                    r_d = y_d[12:9];
                 end
 
                 if (x_q == 15'sd0) begin

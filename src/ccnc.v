@@ -243,7 +243,7 @@ module ccnc_4bit (
         if (state_q == Ready) begin
             r_o = 4'b0;
             angle_o = 4'b0;
-            ready_o = 1'b1;
+            ready_o = ~valid_i;
             valid_o = 1'b0;
         end else if (state_q == Scale_4) begin
             if (y_d > 15'sd7680) begin

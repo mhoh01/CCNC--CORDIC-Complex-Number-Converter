@@ -53,7 +53,7 @@ module ccnc_4bit (
     state_t state_q, state_d; //state
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
-    logic signed [14:0] a;
+    wire signed [14:0] a;
     //combinatorical logic
     always_comb begin
         state_d = state_q;
@@ -241,9 +241,6 @@ module ccnc_4bit (
             end
             default: begin
                 state_d = Ready; // handles parasitic/illegal states
-                x_d = x_q;
-                y_d = y_q;
-                z_d = z_q;
             end
         endcase
     end // always_comb

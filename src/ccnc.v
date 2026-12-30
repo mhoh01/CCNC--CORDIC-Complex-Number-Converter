@@ -51,7 +51,9 @@ module ccnc_4bit (
 
     state_t state_q, state_d; //state
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
-    
+    logic signed [14:0] r_sum;
+    assign r_sum = y_q + (x_q >>> 8);
+
     //combinatorical logic
     always_comb begin
         state_d = state_q;
@@ -60,7 +62,7 @@ module ccnc_4bit (
         z_d = z_q;
 
         case (state_q)
-            Ready: begin
+            Ready, Scale_4: begin
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     if(x_i<0) begin
@@ -208,12 +210,6 @@ module ccnc_4bit (
                 y_d = y_q + (x_q >>> 7);
                 z_d = z_q;
             end
-            Scale_4: begin
-                state_d = Ready;
-                x_d = 15'sd0;
-                y_d = y_q + (x_q >>> 8);
-                z_d = 15'sd0;
-            end
             default: begin
                 state_d = Ready; // handles parasitic/illegal states
                 x_d = x_q;
@@ -246,12 +242,12 @@ module ccnc_4bit (
             ready_o = 1'b1;
             valid_o = 1'b0;
         end else if (state_q == Scale_4) begin
-            if (y_d > 15'sd7680) begin
+            if (r_sum > 15'sd7680) begin
                 r_o = 4'd15;
-            end else if (y_d < 15'sd0) begin
+            end else if (r_sum < 15'sd0) begin
                 r_o = 4'd0;
             end else begin
-                r_o = y_d[12:9];
+                r_o = r_sum[12:9];
             end
             if (x_q == 15'sd0) begin
                 angle_o = 4'd0;

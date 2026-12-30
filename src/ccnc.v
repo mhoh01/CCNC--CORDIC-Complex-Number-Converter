@@ -69,7 +69,6 @@ module ccnc_4bit (
             Ready, Output: begin
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
-                    ready_d = 1'b1;
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
@@ -81,6 +80,7 @@ module ccnc_4bit (
                     end
                 end else begin
                     state_d = Ready;
+                    ready_d = 1'b1;
                 end
             end
             Cordic_0: begin

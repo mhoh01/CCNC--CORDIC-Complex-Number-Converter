@@ -65,14 +65,14 @@ module ccnc_4bit (
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     if(x_i<0) begin
-                        x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
+                        x_d = valid_i ? -$signed({{2{x_i[3]}}, x_i, 9'b0}) : x_q;
                         y_d = valid_i ? -$signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
-                        z_d = 15'sd4096;
+                        z_d = valid_i ? 15'sd4096 : z_q;
                     end else begin
                         state_d = Ready;
-                        x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
+                        x_d = valid_i ? $signed({{2{x_i[3]}}, x_i, 9'b0}) : x_q;
                         y_d = valid_i ? $signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
-                        z_d = 15'sd0;
+                        z_d = valid_i ? 15'sd0 : z_q;
                     end
                 end else begin
                     state_d = Ready;
@@ -212,9 +212,9 @@ module ccnc_4bit (
             end
             Scale_4: begin
                 state_d = Output;
-                x_d = 15'sd0;
+                x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
-                z_d = 15'sd0;
+                z_d = z_q;
             end
             default: begin
                 state_d = Ready; // handles parasitic/illegal states

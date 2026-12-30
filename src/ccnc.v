@@ -15,7 +15,7 @@
 //   angle_o  : 4-Bit unsigned [0 .. 15] (2*pi = 16; für (0,0) fest 0)
 //
 // Timing:
-//   Latenz    : 15 Taktzyklen (9 Iterationen + 5 K-Skalierungsschritte + 1 Ladezyklus)
+//   Latenz    : 14 Taktzyklen (9 Iterationen + 5 K-Skalierungsschritte)
 //   Durchsatz : 1 Sample / 15 Takte 
 //   Reset     : asynchron, active-low (rst_ni)
 // =============================================================================

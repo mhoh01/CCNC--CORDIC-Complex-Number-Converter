@@ -30,7 +30,7 @@ module ccnc_4bit (
   output logic        [3:0] r_o,
   output logic        [3:0] angle_o
 );
-    typedef enum logic [4:0] {
+    typedef enum logic [3:0] {
         Cordic_0,
         Cordic_1,
         Cordic_2,
@@ -46,7 +46,6 @@ module ccnc_4bit (
         Scale_2,
         Scale_3,
         Scale_4,
-        Finish,
         Output
     } state_t;
 
@@ -70,7 +69,6 @@ module ccnc_4bit (
                         y_d = valid_i ? -$signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
                         z_d = valid_i ? 15'sd4096 : z_q;
                     end else begin
-                        state_d = Ready;
                         x_d = valid_i ? $signed({{2{x_i[3]}}, x_i, 9'b0}) : x_q;
                         y_d = valid_i ? $signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
                         z_d = valid_i ? 15'sd0 : z_q;
@@ -212,25 +210,9 @@ module ccnc_4bit (
                 z_d = z_q;
             end
             Scale_4: begin
-                state_d = Finish;
+                state_d = Output;
                 x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
-                z_d = z_q;
-            end
-            Finish: begin
-                state_d = Output;
-                if (y_q > 15'sd7680) begin
-                    x_d = 15'sd7680;
-                end else if (y_q < 15'sd0) begin
-                    x_d = 15'sd0;
-                end else begin
-                    x_d=y_q;
-                end
-                if (x_q == 15'sd0) begin
-                    y_d = 15'sd0;
-                end else begin
-                    y_d = z_q;
-                end
                 z_d = z_q;
             end
             default: begin
@@ -260,8 +242,20 @@ module ccnc_4bit (
     //Output
     always_comb begin
         if ((state_q == Ready) || (state_q == Output)) begin
-            r_o = x_q[12:9];
-            angle_o = y_q[12:9];
+        if (y_q > 15'sd7680) begin
+            r_o = 4'd15;
+        end else if (y_q < 15'sd0) begin
+            r_o = 4'd0;
+        end else begin
+            r_o = y_q[12:9];
+        end
+
+        if (x_q == 15'sd0) begin
+            angle_o = 4'd0;
+        end else begin
+            angle_o = z_q[12:9];
+        end
+
         ready_o = 1'b1;
         valid_o = (state_q == Output);
         end else begin

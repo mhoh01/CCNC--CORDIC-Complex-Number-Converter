@@ -242,41 +242,23 @@ module ccnc_4bit (
 
     //Output
     always_comb begin
-        if (state_q == Ready) begin
-            if (y_d > 15'sd7680) begin
-                r_o = 4'd15;
-            end else if (y_d < 15'sd0) begin
-                r_o = 4'd0;
-            end else begin
-                r_o = y_d[12:9];
-            end
-            if (x_q == 15'sd0) begin
-                angle_o = 4'd0;
-            end else begin
-                angle_o = z_q[12:9];
-            end
-            ready_o = 1'b1;
-            valid_o = 1'b0;
-        end else if (state_q == Output) begin
-            if (y_d > 15'sd7680) begin
-                r_o = 4'd15;
-            end else if (y_d < 15'sd0) begin
-                r_o = 4'd0;
-            end else begin
-                r_o = y_d[12:9];
-            end
-            if (x_q == 15'sd0) begin
-                angle_o = 4'd0;
-            end else begin
-                angle_o = z_q[12:9];
-            end
-            ready_o = 1'b1;
-            valid_o = 1'b1;
-        end else if (state_q == Scale_4) begin
+        if ((state_q == Ready) || (state_q == Output)) begin
+        if (y_q > 15'sd7680) begin
+            r_o = 4'd15;
+        end else if (y_q < 15'sd0) begin
             r_o = 4'd0;
+        end else begin
+            r_o = y_q[12:9];
+        end
+
+        if (x_q == 15'sd0) begin
             angle_o = 4'd0;
-            ready_o = 1'b1;
-            valid_o = 1'b0;
+        end else begin
+            angle_o = z_q[12:9];
+        end
+
+        ready_o = 1'b1;
+        valid_o = (state_q == Output);
         end else begin
             r_o = 4'd0;
             angle_o = 4'd0;

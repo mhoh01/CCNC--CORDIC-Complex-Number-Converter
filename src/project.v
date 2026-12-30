@@ -24,15 +24,15 @@ module tt_um_ccnc (
 
   // Iterative 4-bit CORDIC (15-cycle latency, 1 sample / 15 clocks)
   ccnc_4bit ccnc_4bit_inst (
-      .clk       (clk),
-      .rst_n     (rst_n),
-      .valid_in  (uio_in[0]),            // uio[0]: valid_in (input)
-      .x_in      ($signed(ui_in[3:0])),  // ui[3:0]: x_in (signed int4)
-      .y_in      ($signed(ui_in[7:4])),  // ui[7:4]: y_in (signed int4)
-      .ready     (ready),                // uio[2]: ready (output)
-      .valid_out (valid_out),            // uio[1]: valid_out (output)
-      .r_out     (r_out),
-      .angle_out (angle_out)
+      .clk_ni       (clk),
+      .rst_ni     (rst_n),
+      .valid_i  (uio_in[0]),            // uio[0]: valid_in (input)
+      .x_i      ($signed(ui_in[3:0])),  // ui[3:0]: x_in (signed int4)
+      .y_i      ($signed(ui_in[7:4])),  // ui[7:4]: y_in (signed int4)
+      .ready_o     (ready),                // uio[2]: ready (output)
+      .valid_o (valid_out),            // uio[1]: valid_out (output)
+      .r_o     (r_out),
+      .angle_o (angle_out)
   );
 
   // Dedicated outputs: [3:0] = r, [7:4] = angle

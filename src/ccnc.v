@@ -30,7 +30,7 @@ module ccnc_4bit (
   output logic        [3:0] r_o,
   output logic        [3:0] angle_o
 );
-    typedef enum logic [3:0] {
+    typedef enum logic [4:0] {
         Cordic_0,
         Cordic_1,
         Cordic_2,

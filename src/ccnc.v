@@ -45,7 +45,8 @@ module ccnc_4bit (
         Scale_1,
         Scale_2,
         Scale_3,
-        Scale_4
+        Scale_4,
+        Output
     } state_t;
 
 

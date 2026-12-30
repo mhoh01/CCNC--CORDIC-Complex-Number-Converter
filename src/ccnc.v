@@ -46,6 +46,7 @@ module ccnc_4bit (
         Scale_2,
         Scale_3,
         Scale_4,
+        Finish,
         Output
     } state_t;
 
@@ -211,9 +212,25 @@ module ccnc_4bit (
                 z_d = z_q;
             end
             Scale_4: begin
-                state_d = Output;
+                state_d = Finish;
                 x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
+                z_d = z_q;
+            end
+            Finish: begin
+                state_d = Output;
+                if (y_q > 15'sd7680) begin
+                    x_d = 15'sd7680;
+                end else if (y_q < 15'sd0) begin
+                    x_d = 15'sd0;
+                end else begin
+                    x_d=y_q;
+                end
+                if (x_q == 15'sd0) begin
+                    y_d = 15'sd0;
+                end else begin
+                    y_d = z_q;
+                end
                 z_d = z_q;
             end
             default: begin
@@ -243,20 +260,8 @@ module ccnc_4bit (
     //Output
     always_comb begin
         if ((state_q == Ready) || (state_q == Output)) begin
-        if (y_q > 15'sd7680) begin
-            r_o = 4'd15;
-        end else if (y_q < 15'sd0) begin
-            r_o = 4'd0;
-        end else begin
-            r_o = y_q[12:9];
-        end
-
-        if (x_q == 15'sd0) begin
-            angle_o = 4'd0;
-        end else begin
-            angle_o = z_q[12:9];
-        end
-
+            r_o = x_q[12:9];
+            angle_o = y_q[12:9];
         ready_o = 1'b1;
         valid_o = (state_q == Output);
         end else begin

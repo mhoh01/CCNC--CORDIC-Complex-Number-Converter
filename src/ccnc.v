@@ -17,11 +17,11 @@
 // Timing:
 //   Latenz    : 14 Taktzyklen (9 Iterationen + 5 K-Skalierungsschritte)
 //   Durchsatz : 1 Sample / 15 Takte 
-//   Reset     : asynchron, active-low (rst_ni)
+//   Reset     : ynchron, active-low (rst_ni)
 // =============================================================================
 module ccnc_4bit (
   input  logic              clk_ci,     // rising-edge clock
-  input  logic              rst_ni,     // async active-low reset
+  input  logic              rst_ni,     // sync active-low reset
   input  logic              valid_i,
   input  logic signed [3:0] x_i,
   input  logic signed [3:0] y_i,
@@ -51,7 +51,7 @@ module ccnc_4bit (
 
 
     state_t state_q, state_d; //state
-    logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
+    logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d, ready_q, valid_q, ready_d, valid_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
     logic signed [14:0] a;
     //combinatorical logic
@@ -62,11 +62,15 @@ module ccnc_4bit (
         z_d = z_q;
         r_d = r_q;
         angle_d = angle_q;
+        ready_d = 1'b0;
+        valid_d = 1'b0;
         a = 15'sd0;
         case (state_q)
             Ready, Output: begin
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
+                    ready_d = 1'b1;
+                    valid_d = (state_q == Output);
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
@@ -255,6 +259,8 @@ module ccnc_4bit (
             z_q <=15'sd0;
             r_q <=4'sd0;
             angle_q <=4'sd0;
+            ready_q <= 1'b1;
+            valid_q <= 1'b0;
         end else begin
             state_q <= state_d;
             x_q <= x_d;
@@ -262,6 +268,8 @@ module ccnc_4bit (
             z_q <= z_d;
             r_q <= r_d;
             angle_q <= angle_d;
+            ready_q <= ready_d;
+            valid_q <= valid_d;
         end
     end // always_ff
 
@@ -269,8 +277,8 @@ module ccnc_4bit (
     always_comb begin
         r_o = r_q; 
         angle_o = angle_q;
-        ready_o = ((state_q == Ready) || (state_q == Output)) ? 1'b1 : 1'b0;
-        valid_o = (state_q == Output);
+        ready_o = ready_q;
+        valid_o = valid_q;
     end
 
 endmodule

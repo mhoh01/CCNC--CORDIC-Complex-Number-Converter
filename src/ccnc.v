@@ -272,6 +272,11 @@ module ccnc_4bit (
             end
             ready_o = 1'b1;
             valid_o = 1'b1;
+        end else if (state_q == Scale_4) begin
+            r_o = 4'd0;
+            angle_o = 4'd0;
+            ready_o = 1'b1;
+            valid_o = 1'b0;
         end else begin
             r_o = 4'd0;
             angle_o = 4'd0;

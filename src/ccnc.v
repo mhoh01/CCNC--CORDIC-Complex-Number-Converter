@@ -224,7 +224,7 @@ module ccnc_4bit (
     end // always_comb
 
     //state transition
-    always_ff @(posedge clk_ci, negedge rst_ni) begin
+    always_ff @(posedge clk_ci) begin
         if (rst_ni == 1'b0) begin
             state_q <= Ready;
             x_q <=15'sd0;

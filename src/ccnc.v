@@ -52,26 +52,27 @@ module ccnc_4bit (
 
     state_t state_q, state_d; //state
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
-    
+    logic [3:0] r_q, angle_q, r_d, angle_d;
     //combinatorical logic
     always_comb begin
         state_d = state_q;
         x_d = x_q;
         y_d = y_q;
         z_d = z_q;
-
+        r_d = r_q;
+        angle_d = angle_q;
         case (state_q)
             Ready, Output: begin
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     if(x_i<0) begin
-                        x_d = valid_i ? -$signed({{2{x_i[3]}}, x_i, 9'b0}) : x_q;
-                        y_d = valid_i ? -$signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
-                        z_d = valid_i ? 15'sd4096 : z_q;
+                        x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
+                        y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
+                        z_d = 15'sd4096;
                     end else begin
-                        x_d = valid_i ? $signed({{2{x_i[3]}}, x_i, 9'b0}) : x_q;
-                        y_d = valid_i ? $signed({{2{y_i[3]}}, y_i, 9'b0}) : y_q;
-                        z_d = valid_i ? 15'sd0 : z_q;
+                        x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
+                        y_d = $signed({{2{y_i[3]}}, y_i, 9'b0});
+                        z_d = 15'sd0;
                     end
                 end else begin
                     state_d = Ready;
@@ -214,6 +215,19 @@ module ccnc_4bit (
                 x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
                 z_d = z_q;
+                if (y_q > 15'sd7680) begin
+                    r_d = 4'd15;
+                end else if (y_q < 15'sd0) begin
+                    r_d = 4'd0;
+                end else begin
+                    r_d = y_q[12:9];
+                end
+
+                if (x_q == 15'sd0) begin
+                    angle_d = 4'd0;
+                end else begin
+                    angle_d = z_q[12:9];
+                end
             end
             default: begin
                 state_d = Ready; // handles parasitic/illegal states
@@ -241,29 +255,10 @@ module ccnc_4bit (
 
     //Output
     always_comb begin
-        if ((state_q == Ready) || (state_q == Output)) begin
-        if (y_q > 15'sd7680) begin
-            r_o = 4'd15;
-        end else if (y_q < 15'sd0) begin
-            r_o = 4'd0;
-        end else begin
-            r_o = y_q[12:9];
-        end
-
-        if (x_q == 15'sd0) begin
-            angle_o = 4'd0;
-        end else begin
-            angle_o = z_q[12:9];
-        end
-
-        ready_o = 1'b1;
+        r_o = r_q; 
+        angle_o = angle_q;
+        ready_o = ((state_q == Ready) || (state_q == Output)) ? 1'b1 : 1'b0;
         valid_o = (state_q == Output);
-        end else begin
-            r_o = 4'd0;
-            angle_o = 4'd0;
-            ready_o = 1'b0;
-            valid_o = 1'b0;
-        end
     end
 
 endmodule

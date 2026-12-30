@@ -81,107 +81,107 @@ module ccnc_4bit (
             Cordic_0: begin
                 state_d = Cordic_1;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 0);
-                    y_d = y_q + (x_q >>> 0);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd1024;
                 end else begin
-                    x_d = x_q + (y_q >>> 0);
-                    y_d = y_q - (x_q >>> 0);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd1024;
                 end
             end
             Cordic_1: begin
                 state_d = Cordic_2;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 1);
-                    y_d = y_q + (x_q >>> 1);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd605;
                 end else begin
-                    x_d = x_q + (y_q >>> 1);
-                    y_d = y_q - (x_q >>> 1);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd605;
                 end
             end
             Cordic_2: begin
                 state_d = Cordic_3;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 2);
-                    y_d = y_q + (x_q >>> 2);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd319;
                 end else begin
-                    x_d = x_q + (y_q >>> 2);
-                    y_d = y_q - (x_q >>> 2);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd319;
                 end
             end
             Cordic_3: begin
                 state_d = Cordic_4;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 3);
-                    y_d = y_q + (x_q >>> 3);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd162;
                 end else begin
-                    x_d = x_q + (y_q >>> 3);
-                    y_d = y_q - (x_q >>> 3);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd162;
                 end
             end
             Cordic_4: begin
                 state_d = Cordic_5;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 4);
-                    y_d = y_q + (x_q >>> 4);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd81;
                 end else begin
-                    x_d = x_q + (y_q >>> 4);
-                    y_d = y_q - (x_q >>> 4);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd81;
                 end
             end
             Cordic_5: begin
                 state_d = Cordic_6;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 5);
-                    y_d = y_q + (x_q >>> 5);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd41;
                 end else begin
-                    x_d = x_q + (y_q >>> 5);
-                    y_d = y_q - (x_q >>> 5);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd41;
                 end
             end
             Cordic_6: begin
                 state_d = Cordic_7;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 6);
-                    y_d = y_q + (x_q >>> 6);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd20;
                 end else begin
-                    x_d = x_q + (y_q >>> 6);
-                    y_d = y_q - (x_q >>> 6);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd20;
                 end
             end
             Cordic_7: begin
                 state_d = Cordic_8;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 7);
-                    y_d = y_q + (x_q >>> 7);
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
                     z_d = z_q - 15'sd10;
                 end else begin
-                    x_d = x_q + (y_q >>> 7);
-                    y_d = y_q - (x_q >>> 7);
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + 15'sd10;
                 end
             end
             Cordic_8: begin
                 state_d = Scale_0;
                 if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> 8);
+                    x_d = x_q - (y_q >>> state_q);
                     y_d = 15'sd256;
                     z_d = z_q - 15'sd5;
                 end else begin
-                    x_d = x_q + (y_q >>> 8);
+                    x_d = x_q + (y_q >>> state_q);
                     y_d = 15'sd256;
                     z_d = z_q + 15'sd5;
                 end

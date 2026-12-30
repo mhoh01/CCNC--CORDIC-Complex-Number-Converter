@@ -53,13 +53,13 @@ module ccnc_4bit (
     state_t state_q, state_d; //state
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
-    logic signed [14:0] addxa, addya, addza, addxb, addyb, addzb;
-    assign    x_d = addxa+addxb;
-    assign    y_d = addya+addyb;
-    assign    z_d = addza+addzb;
+    logic signed [14:0] a;
     //combinatorical logic
     always_comb begin
         state_d = state_q;
+        x_d = x_q;
+        y_d = y_q;
+        z_d = z_q;
         r_d = r_q;
         angle_d = angle_q;
         case (state_q)
@@ -67,19 +67,13 @@ module ccnc_4bit (
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     if(x_i<0) begin
-                        addxa = -$signed({{2{x_i[3]}}, x_i, 9'b0});
-                        addya = -$signed({{2{y_i[3]}}, y_i, 9'b0});
-                        addza = 15'sd4096;
-                        addxb = 15'sd0;
-                        addyb = 15'sd0;
-                        addzb = 15'sd0;
+                        x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
+                        y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
+                        z_d = 15'sd4096;
                     end else begin
-                        addxa = $signed({{2{x_i[3]}}, x_i, 9'b0});
-                        addya = $signed({{2{y_i[3]}}, y_i, 9'b0});
-                        addza = 15'sd0;
-                        addxb = 15'sd0;
-                        addyb = 15'sd0;
-                        addzb = 15'sd0;
+                        x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
+                        y_d = $signed({{2{y_i[3]}}, y_i, 9'b0});
+                        z_d = 15'sd0;
                     end
                 end else begin
                     state_d = Ready;
@@ -87,210 +81,150 @@ module ccnc_4bit (
             end
             Cordic_0: begin
                 state_d = Cordic_1;
+                a = 15'sd1024;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd1024;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd1024;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_1: begin
                 state_d = Cordic_2;
+                a = 15'sd605;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd605;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd605;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_2: begin
                 state_d = Cordic_3;
+                a = 15'sd319;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd319;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd319;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_3: begin
                 state_d = Cordic_4;
+                a = 15'sd162;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd162;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd162;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_4: begin
                 state_d = Cordic_5;
+                a = 15'sd81;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd81;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd81;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_5: begin
                 state_d = Cordic_6;
+                a = 15'sd41;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd41;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd41;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_6: begin
                 state_d = Cordic_7;
+                a = 15'sd20;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd20;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd20;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_7: begin
                 state_d = Cordic_8;
+                a = 15'sd10;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = (x_q >>> state_q);
-                    addyb = y_q;
-                    addza = - 15'sd10;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = y_q + (x_q >>> state_q);
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = -(x_q >>> state_q);
-                    addyb = y_q;
-                    addza = 15'sd10;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = y_q - (x_q >>> state_q);
+                    z_d = z_q + a;
                 end
             end
             Cordic_8: begin
                 state_d = Scale_0;
+                a = 15'sd5;
                 if (y_q < 0) begin
-                    addxa = -(y_q >>> state_q);
-                    addxb = x_q;
-                    addya = 15'sd256;
-                    addyb = 15'sd0;
-                    addza = - 15'sd5;
-                    addzb = z_q;
+                    x_d = x_q - (y_q >>> state_q);
+                    y_d = 15'sd256;
+                    z_d = z_q - a;
                 end else begin
-                    addxa = (y_q >>> state_q);
-                    addxb = x_q;
-                    addya = 15'sd256;
-                    addyb = 15'sd0;
-                    addza = 15'sd5;
-                    addzb = z_q;
+                    x_d = x_q + (y_q >>> state_q);
+                    y_d = 15'sd256;
+                    z_d = z_q + a;
                 end
             end
             Scale_0: begin
                 state_d = Scale_1;
-                addxa = 15'sd0;
-                addxb = x_q;
-                addya = (x_q >>> 1);
-                addyb = y_q;
-                addza = 15'sd256;
-                addzb = z_q;
+                x_d = x_q;
+                y_d = y_q + (x_q >>> 1);
+                z_d = z_q + 15'sd256;
             end
             Scale_1: begin
                 state_d = Scale_2;
-                addxa = 15'sd0;
-                addxb = x_q;
-                addya = (x_q >>> 4);
-                addyb = y_q;
-                addza = 15'sd0;
-                addzb = z_q;
+                x_d = x_q;
+                y_d = y_q + (x_q >>> 4);
+                z_d = z_q;
             end
             Scale_2: begin
                 state_d = Scale_3;
-                addxa = 15'sd0;
-                addxb = x_q;
-                addya = (x_q >>> 5);
-                addyb = y_q;
-                addza = 15'sd0;
-                addzb = z_q;
+                x_d = x_q;
+                y_d = y_q + (x_q >>> 5);
+                z_d = z_q;
             end
             Scale_3: begin
                 state_d = Scale_4;
-                addxa = 15'sd0;
-                addxb = x_q;
-                addya = (x_q >>> 7);
-                addyb = y_q;
-                addza = 15'sd0;
-                addzb = z_q;
+                x_d = x_q;
+                y_d = y_q + (x_q >>> 7);
+                z_d = z_q;
             end
             Scale_4: begin
                 state_d = Output;
-                addxa = 15'sd0;
-                addxb = x_q;
-                addya = (x_q >>> 8);
-                addyb = y_q;
-                addza = 15'sd0;
-                addzb = z_q;
+                x_d = x_q;
+                y_d = y_q + (x_q >>> 8);
+                z_d = z_q;
                 if (y_d > 15'sd7680) begin
                     r_d = 4'd15;
                 end else if (y_d < 15'sd0) begin
@@ -321,8 +255,8 @@ module ccnc_4bit (
             x_q <=15'sd0;
             y_q <=15'sd0;
             z_q <=15'sd0;
-            r_q <=4'd0;
-            angle_q <=4'd0;
+            r_q <=4'sd0;
+            angle_q <=4'sd0;
         end else begin
             state_q <= state_d;
             x_q <= x_d;

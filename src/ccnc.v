@@ -245,11 +245,15 @@ module ccnc_4bit (
             x_q <=15'sd0;
             y_q <=15'sd0;
             z_q <=15'sd0;
+            r_q <=15'sd0;
+            angle_q <=15'sd0;
         end else begin
             state_q <= state_d;
             x_q <= x_d;
             y_q <= y_d;
             z_q <= z_d;
+            r_q <= r_d;
+            angle_q <= angle_d;
         end
     end // always_ff
 

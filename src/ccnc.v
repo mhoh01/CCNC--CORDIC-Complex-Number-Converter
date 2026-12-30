@@ -70,7 +70,6 @@ module ccnc_4bit (
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     ready_d = 1'b1;
-                    valid_d = (state_q == Output);
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
@@ -230,6 +229,8 @@ module ccnc_4bit (
                 x_d = x_q;
                 y_d = y_q + (x_q >>> 8);
                 z_d = z_q;
+                ready_d = 1'b1;
+                valid_d = 1'b1;
                 if (y_d > 15'sd7680) begin
                     r_d = 4'd15;
                 end else if (y_d < 15'sd0) begin

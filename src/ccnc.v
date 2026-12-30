@@ -258,7 +258,7 @@ module ccnc_4bit (
             end else begin
                 angle_o = z_q[12:9];
             end
-            ready_o = 1'b0;
+            ready_o = 1'b1;
             valid_o = 1'b1;
         end else begin
             r_o = 4'd0;

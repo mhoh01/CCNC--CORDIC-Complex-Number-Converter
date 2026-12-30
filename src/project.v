@@ -24,7 +24,7 @@ module tt_um_ccnc (
 
   // Iterative 4-bit CORDIC (15-cycle latency, 1 sample / 15 clocks)
   ccnc_4bit ccnc_4bit_inst (
-      .clk_ni       (clk),
+      .clk_ci       (clk),
       .rst_ni     (rst_n),
       .valid_i  (uio_in[0]),            // uio[0]: valid_in (input)
       .x_i      ($signed(ui_in[3:0])),  // ui[3:0]: x_in (signed int4)

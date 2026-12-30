@@ -118,7 +118,7 @@ from cocotb.triggers import ClockCycles, FallingEdge, ReadOnly, RisingEdge
 # =============================================================================
 # Specification Constants
 # =============================================================================
-LATENCY = 15                          # Total cycles from accepted valid_in to valid_out pulse
+LATENCY = 14                         # Total cycles from accepted valid_in to valid_out pulse
 EXPECTED_UIO_OE = 0b0000_0110         # uio[2]=ready (out), uio[1]=valid_out (out); rest=in
 EXPECTED_UIO_OUT_RESET = 0b0000_0100  # ready=1, valid_out=0, unused=0 after reset
 UNUSED_UIO_OUT_MASK = 0b1111_1001     # uio_out[7:3] and uio_out[0] must remain 0

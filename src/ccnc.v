@@ -54,7 +54,7 @@ module ccnc_4bit (
     logic ready_q, valid_q, ready_d, valid_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
     logic signed [14:0] a;
-    logic signed[14:0] x_scaled;
+    logic [3:0] scale_factor;
 
     always_comb begin
         case (state_q)
@@ -66,19 +66,18 @@ module ccnc_4bit (
             Cordic_5:    a = 15'sd41;
             Cordic_6:    a = 15'sd20;
             Cordic_7:    a = 15'sd10;
-            Cordic_8:    a = 15'sd5; 
+            Cordic_8:    a = (y_q<0) ? -15'sd251 : 15'sd261; //combine cordic and adding 256 for the next step
             default: a = 15'sd0;
         endcase
     end
-
     always_comb begin
         case (state_q)
-            Scale_0: x_scaled = x_q >>> 1;
-            Scale_1: x_scaled = x_q >>> 4;
-            Scale_2: x_scaled = x_q >>> 5;
-            Scale_3: x_scaled = x_q >>> 7;
-            Scale_4: x_scaled = x_q >>> 8;
-            default: x_scaled = 15'sd0;
+            Scale_0:    scale_factor = 4'd1;
+            Scale_1:    scale_factor = 4'd4;
+            Scale_2:    scale_factor = 4'd5;
+            Scale_3:    scale_factor = 4'd7;
+            Scale_4:    scale_factor = 4'd8;
+            default: scale_factor = 4'd0;
         endcase
     end
     //combinatorical logic
@@ -98,11 +97,11 @@ module ccnc_4bit (
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd4352;
+                        z_d = 15'sd4096;
                     end else begin
                         x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = $signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd256;
+                        z_d = 15'sd0;
                     end
                 end else begin
                     state_d = Ready;
@@ -136,13 +135,13 @@ module ccnc_4bit (
             Scale_0, Scale_1, Scale_2, Scale_3: begin
                 state_d = state_t'(state_q + 4'd1);
                 x_d = x_q;
-                y_d = y_q + x_scaled;
+                y_d = y_q + (x_q >>> scale_factor);
                 z_d = z_q;
             end
             Scale_4: begin
                 state_d = Ready;
                 x_d = x_q;
-                y_d = y_q + x_scaled;
+                y_d = y_q + (x_q >>> scale_factor);
                 z_d = z_q;
                 ready_d = 1'b1;
                 valid_d = 1'b1;

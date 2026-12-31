@@ -73,10 +73,10 @@ module ccnc_4bit (
     always_comb begin
         case (state_q)
             Scale_0:    scale_factor = 4'd1;
-            Scale_1:    scale_factor = 4'd4;
-            Scale_2:    scale_factor = 4'd5;
-            Scale_3:    scale_factor = 4'd7;
-            Scale_4:    scale_factor = 4'd8;
+            Scale_1:    scale_factor = 4'd3;
+            Scale_2:    scale_factor = 4'd1;
+            Scale_3:    scale_factor = 4'd2;
+            Scale_4:    scale_factor = 4'd1;
             default: scale_factor = 4'd0;
         endcase
     end
@@ -134,14 +134,14 @@ module ccnc_4bit (
             end
             Scale_0, Scale_1, Scale_2, Scale_3: begin
                 state_d = state_t'(state_q + 4'd1);
-                x_d = x_q;
-                y_d = y_q + (x_q >>> scale_factor);
+                x_d = x_q >>> scale_factor;
+                y_d = y_q + x_d;
                 z_d = z_q;
             end
             Scale_4: begin
                 state_d = Ready;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> scale_factor);
+                x_d = x_q >>> scale_factor;
+                y_d = y_q + x_d;
                 z_d = z_q;
                 ready_d = 1'b1;
                 valid_d = 1'b1;

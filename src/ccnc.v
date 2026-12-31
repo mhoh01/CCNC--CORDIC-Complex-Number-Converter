@@ -63,7 +63,7 @@ module ccnc_4bit (
             Cordic_2:    a = 15'sd319;
             Cordic_3:    a = 15'sd162;
             Cordic_4:    a = 15'sd81;
-            Cordic_5:    a = 15'sd40;
+            Cordic_5:    a = 15'sd41;
             Cordic_6:    a = 15'sd20;
             Cordic_7:    a = 15'sd10;
             Cordic_8:    a = (y_q<0) ? -15'sd251 : 15'sd261; //combine cordic and adding 256 for the next step

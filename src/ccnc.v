@@ -96,7 +96,7 @@ module ccnc_4bit (
             end
 
             Cordic: begin
-                state_d        = (cordic_count_q == 4'd8) ? Scale_0 : Cordic;
+                state_d        = Cordic;
                 cordic_count_d = cordic_count_q + 4'd1;
                 if (y_q < 15'sd0) begin
                     x_d = x_q - (y_q >>> cordic_count_q);
@@ -108,7 +108,8 @@ module ccnc_4bit (
                     z_d = z_q + a;
                 end
                 if (cordic_count_q == 4'd8) begin
-                    y_d = 15'sd256;
+                    state_d = Scale_0;
+                    y_d     = 15'sd256;
                 end
             end
 

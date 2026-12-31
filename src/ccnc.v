@@ -45,8 +45,7 @@ module ccnc_4bit (
         Scale_1,
         Scale_2,
         Scale_3,
-        Scale_4,
-        Output
+        Scale_4
     } state_t;
 
 
@@ -67,7 +66,7 @@ module ccnc_4bit (
             Cordic_5:    a = 15'sd40;
             Cordic_6:    a = 15'sd20;
             Cordic_7:    a = 15'sd10;
-            Cordic_8:    a = (y_q<0) ? -15'sd251 : 15'sd261;
+            Cordic_8:    a = (y_q<0) ? -15'sd251 : 15'sd261; //combine cordic and adding 256 for the next step
             default: a = 15'sd0;
         endcase
     end
@@ -92,7 +91,7 @@ module ccnc_4bit (
         ready_d = 1'b0;
         valid_d = 1'b0;
         case (state_q)
-            Ready, Output: begin
+            Ready: begin
                 if(valid_i == 1'b1) begin
                     state_d = Cordic_0;
                     if(x_i<0) begin
@@ -110,7 +109,7 @@ module ccnc_4bit (
                 end
             end
             Cordic_0, Cordic_1, Cordic_2, Cordic_3, Cordic_4, Cordic_5, Cordic_6, Cordic_7: begin
-                state_d = state_q + 4'd1;
+                state_d = state_t'(state_q + 4'd1);
                 if (y_q < 0) begin
                     x_d = x_q - (y_q >>> state_q);
                     y_d = y_q + (x_q >>> state_q);
@@ -140,7 +139,7 @@ module ccnc_4bit (
                 z_d = z_q;
             end
             Scale_4: begin
-                state_d = Output;
+                state_d = Ready;
                 x_d = x_q;
                 y_d = y_q + (x_q >>> scale_factor);
                 z_d = z_q;

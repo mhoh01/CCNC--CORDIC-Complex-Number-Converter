@@ -109,7 +109,7 @@ module ccnc_4bit (
                 end
             end
             Cordic_0, Cordic_1, Cordic_2, Cordic_3, Cordic_4, Cordic_5, Cordic_6, Cordic_7: begin
-                state_d = state_t'(state_q + 4'd1000);
+                state_d = state_t'(state_q + 4'd1);
                 if (y_q < 0) begin
                     x_d = x_q - (y_q >>> state_q);
                     y_d = y_q + (x_q >>> state_q);

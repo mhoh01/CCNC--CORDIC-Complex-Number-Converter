@@ -54,7 +54,7 @@ module ccnc_4bit (
     logic ready_q, valid_q, ready_d, valid_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
     logic signed [14:0] a;
-    logic [3:0] scale_factor;
+    logic signed[14:0] x_scaled;
 
     always_comb begin
         case (state_q)
@@ -70,14 +70,15 @@ module ccnc_4bit (
             default: a = 15'sd0;
         endcase
     end
+
     always_comb begin
         case (state_q)
-            Scale_0:    scale_factor = 4'd1;
-            Scale_1:    scale_factor = 4'd3;
-            Scale_2:    scale_factor = 4'd1;
-            Scale_3:    scale_factor = 4'd2;
-            Scale_4:    scale_factor = 4'd1;
-            default: scale_factor = 4'd0;
+            Scale_0: x_scaled = x_q >>> 1;
+            Scale_1: x_scaled = x_q >>> 4;
+            Scale_2: x_scaled = x_q >>> 5;
+            Scale_3: x_scaled = x_q >>> 7;
+            Scale_4: x_scaled = x_q >>> 8;
+            default: x_scaled = 15'sd0;
         endcase
     end
     //combinatorical logic
@@ -134,14 +135,14 @@ module ccnc_4bit (
             end
             Scale_0, Scale_1, Scale_2, Scale_3: begin
                 state_d = state_t'(state_q + 4'd1);
-                x_d = x_q >>> scale_factor;
-                y_d = y_q + x_d;
+                x_d = x_q;
+                y_d = y_q + x_scaled;
                 z_d = z_q;
             end
             Scale_4: begin
                 state_d = Ready;
-                x_d = x_q >>> scale_factor;
-                y_d = y_q + x_d;
+                x_d = x_q;
+                y_d = y_q + x_scaled;
                 z_d = z_q;
                 ready_d = 1'b1;
                 valid_d = 1'b1;

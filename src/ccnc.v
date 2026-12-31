@@ -1,23 +1,24 @@
 `default_nettype none
 
 // =============================================================================
-// Iterativer 4-Bit Fixed-Point CORDIC (Vectoring-Modus, zirkulares System)
-//   k_fixed   = 155 (0b10011011 = 2^-1 + 2^-4 + 2^-5 + 2^-7 + 2^-8)
+// LUT-basierte 4-Bit Polar-Konvertierung (Drop-in Ersatz für ccnc_4bit)
+//   Ersetzt den iterativen CORDIC + Skalierung durch eine Oktanten-gefaltete
+//   45-Einträge-LUT (maj = max(|x|,|y|), min = min(|x|,|y|)) mit exakt
+//   gleichen Ausgaben und gleichem Timing wie die CORDIC-Referenz.
 //
 // Ein-/Ausgänge:
-//   valid_i   : 1-Bit, Start-Puls (wird in Ready übernommen; während der
-//                Berechnung werden weitere Eingänge ignoriert)
+//   valid_i  : 1-Bit, Start-Puls (wird bei ready_o == 1 übernommen; während der
+//              Berechnung werden weitere Eingänge ignoriert)
 //   x_i, y_i : 4-Bit Zweierkomplement (signed [-8 .. 7])
-//   ready_o      : 1-Bit, High (1), wenn das Modul in Ready ist und ein neues
-//                Sample annehmen kann (0 während Cordic / Scale)
+//   ready_o  : 1-Bit, High (1), wenn das Modul ein neues Sample annehmen kann
 //   valid_o  : 1-Bit, 1-Takt-Puls, sobald r_o/angle_o gültig sind
-//   r_o     : 4-Bit unsigned [0 .. 11] (gesättigt auf max. 15)
+//   r_o      : 4-Bit unsigned [0 .. 11]
 //   angle_o  : 4-Bit unsigned [0 .. 15] (2*pi = 16; für (0,0) fest 0)
 //
 // Timing:
-//   Latenz    : 14 Taktzyklen (9 Iterationen + 5 K-Skalierungsschritte)
-//   Durchsatz : 1 Sample / 15 Takte 
-//   Reset     : ynchron, active-low (rst_ni)
+//   Latenz    : 14 Taktzyklen (cnt_q = 0 .. 13)
+//   Durchsatz : 1 Sample / 15 Takte
+//   Reset     : synchron, active-low (rst_ni)
 // =============================================================================
 module ccnc_4bit (
   input  logic              clk_ci,     // rising-edge clock
@@ -30,257 +31,191 @@ module ccnc_4bit (
   output logic        [3:0] r_o,
   output logic        [3:0] angle_o
 );
-    typedef enum logic [3:0] {
-        Cordic_0,
-        Cordic_1,
-        Cordic_2,
-        Cordic_3,
-        Cordic_4,
-        Cordic_5,
-        Cordic_6,
-        Cordic_7,
-        Cordic_8,
-        Ready,
-        Scale_0,
-        Scale_1,
-        Scale_2,
-        Scale_3,
-        Scale_4,
-        Output
-    } state_t;
+    localparam logic [3:0] LAST_CNT = 4'd13; // 14 Takte busy (0 .. 13)
 
+    // Register
+    logic       busy_q,      busy_d;
+    logic [3:0] cnt_q,       cnt_d;
+    logic       ready_q,     ready_d;
+    logic       valid_q,     valid_d;
+    logic [3:0] r_q,         r_d;
+    logic [3:0] angle_q,     angle_d;
+    logic [3:0] r_buf_q,     r_buf_d;
+    logic [3:0] angle_buf_q, angle_buf_d;
 
-    state_t state_q, state_d; //state
-    logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
-    logic signed ready_q, valid_q, ready_d, valid_d; //Registers
-    logic [3:0] r_q, angle_q, r_d, angle_d;
-    logic signed [14:0] a;
-    //combinatorical logic
+    // Kombinatorische LUT-Signale
+    logic [3:0] abs_x, abs_y;
+    logic [3:0] maj, min;
+    logic [3:0] r_lut;
+    logic [2:0] ang_oct;     // Oktanten-Winkel [0 .. 2]
+    logic [3:0] ang_q1;      // 1.-Quadranten-Winkel [0 .. 4]
+    logic [3:0] ang_lut;     // Vollkreis-Winkel [0 .. 15]
+
+    // Betrag (unsigned 0..8; funktioniert auch für -8 = 4'b1000) & Oktanten-Faltung
     always_comb begin
-        state_d = state_q;
-        x_d = x_q;
-        y_d = y_q;
-        z_d = z_q;
-        r_d = r_q;
-        angle_d = angle_q;
-        ready_d = 1'b0;
-        valid_d = 1'b0;
-        a = 15'sd0;
-        case (state_q)
-            Ready, Output: begin
-                if(valid_i == 1'b1) begin
-                    state_d = Cordic_0;
-                    if(x_i<0) begin
-                        x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
-                        y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd4096;
-                    end else begin
-                        x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
-                        y_d = $signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd0;
-                    end
-                end else begin
-                    state_d = Ready;
-                    ready_d = 1'b1;
-                end
+        abs_x = x_i[3] ? (4'd0 - {x_i}) : {x_i};
+        abs_y = y_i[3] ? (4'd0 - {y_i}) : {y_i};
+
+        if (abs_x >= abs_y) begin
+            maj = abs_x;
+            min = abs_y;
+        end else begin
+            maj = abs_y;
+            min = abs_x;
+        end
+    end
+
+    // Oktanten-Lookup-Tabelle (45 Einträge für 0 <= min <= maj <= 8)
+    always_comb begin
+        r_lut   = 4'd0;
+        ang_oct = 3'd0;
+
+        case ({maj, min})
+            // maj = 0
+            {4'd0, 4'd0}: begin r_lut = 4'd0;  ang_oct = 3'd0; end
+
+            // maj = 1
+            {4'd1, 4'd0}: begin r_lut = 4'd1;  ang_oct = 3'd0; end
+            {4'd1, 4'd1}: begin r_lut = 4'd1;  ang_oct = 3'd2; end
+
+            // maj = 2
+            {4'd2, 4'd0}: begin r_lut = 4'd2;  ang_oct = 3'd0; end
+            {4'd2, 4'd1}: begin r_lut = 4'd2;  ang_oct = 3'd1; end
+            {4'd2, 4'd2}: begin r_lut = 4'd3;  ang_oct = 3'd2; end
+
+            // maj = 3
+            {4'd3, 4'd0}: begin r_lut = 4'd3;  ang_oct = 3'd0; end
+            {4'd3, 4'd1}: begin r_lut = 4'd3;  ang_oct = 3'd1; end
+            {4'd3, 4'd2}: begin r_lut = 4'd4;  ang_oct = 3'd1; end
+            {4'd3, 4'd3}: begin r_lut = 4'd4;  ang_oct = 3'd2; end
+
+            // maj = 4
+            {4'd4, 4'd0}: begin r_lut = 4'd4;  ang_oct = 3'd0; end
+            {4'd4, 4'd1}: begin r_lut = 4'd4;  ang_oct = 3'd1; end
+            {4'd4, 4'd2}: begin r_lut = 4'd4;  ang_oct = 3'd1; end
+            {4'd4, 4'd3}: begin r_lut = 4'd5;  ang_oct = 3'd2; end
+            {4'd4, 4'd4}: begin r_lut = 4'd6;  ang_oct = 3'd2; end
+
+            // maj = 5
+            {4'd5, 4'd0}: begin r_lut = 4'd5;  ang_oct = 3'd0; end
+            {4'd5, 4'd1}: begin r_lut = 4'd5;  ang_oct = 3'd1; end
+            {4'd5, 4'd2}: begin r_lut = 4'd5;  ang_oct = 3'd1; end
+            {4'd5, 4'd3}: begin r_lut = 4'd6;  ang_oct = 3'd1; end
+            {4'd5, 4'd4}: begin r_lut = 4'd6;  ang_oct = 3'd2; end
+            {4'd5, 4'd5}: begin r_lut = 4'd7;  ang_oct = 3'd2; end
+
+            // maj = 6
+            {4'd6, 4'd0}: begin r_lut = 4'd6;  ang_oct = 3'd0; end
+            {4'd6, 4'd1}: begin r_lut = 4'd6;  ang_oct = 3'd0; end
+            {4'd6, 4'd2}: begin r_lut = 4'd6;  ang_oct = 3'd1; end
+            {4'd6, 4'd3}: begin r_lut = 4'd7;  ang_oct = 3'd1; end
+            {4'd6, 4'd4}: begin r_lut = 4'd7;  ang_oct = 3'd1; end
+            {4'd6, 4'd5}: begin r_lut = 4'd8;  ang_oct = 3'd2; end
+            {4'd6, 4'd6}: begin r_lut = 4'd8;  ang_oct = 3'd2; end
+
+            // maj = 7
+            {4'd7, 4'd0}: begin r_lut = 4'd7;  ang_oct = 3'd0; end
+            {4'd7, 4'd1}: begin r_lut = 4'd7;  ang_oct = 3'd0; end
+            {4'd7, 4'd2}: begin r_lut = 4'd7;  ang_oct = 3'd1; end
+            {4'd7, 4'd3}: begin r_lut = 4'd8;  ang_oct = 3'd1; end
+            {4'd7, 4'd4}: begin r_lut = 4'd8;  ang_oct = 3'd1; end
+            {4'd7, 4'd5}: begin r_lut = 4'd9;  ang_oct = 3'd2; end
+            {4'd7, 4'd6}: begin r_lut = 4'd9;  ang_oct = 3'd2; end
+            {4'd7, 4'd7}: begin r_lut = 4'd10; ang_oct = 3'd2; end
+
+            // maj = 8
+            {4'd8, 4'd0}: begin r_lut = 4'd8;  ang_oct = 3'd0; end
+            {4'd8, 4'd1}: begin r_lut = 4'd8;  ang_oct = 3'd0; end
+            {4'd8, 4'd2}: begin r_lut = 4'd8;  ang_oct = 3'd1; end
+            {4'd8, 4'd3}: begin r_lut = 4'd9;  ang_oct = 3'd1; end
+            {4'd8, 4'd4}: begin r_lut = 4'd9;  ang_oct = 3'd1; end
+            {4'd8, 4'd5}: begin r_lut = 4'd9;  ang_oct = 3'd1; end
+            {4'd8, 4'd6}: begin r_lut = 4'd10; ang_oct = 3'd2; end
+            {4'd8, 4'd7}: begin r_lut = 4'd11; ang_oct = 3'd2; end
+            {4'd8, 4'd8}: begin r_lut = 4'd11; ang_oct = 3'd2; end
+
+            default:      begin r_lut = 4'd0;  ang_oct = 3'd0; end
+        endcase
+    end
+
+    // Winkel zurück auf den Vollkreis abbilden (Q1..Q4, mod 16)
+    always_comb begin
+        if (abs_x >= abs_y) begin
+            ang_q1 = {1'b0, ang_oct};
+        end else begin
+            ang_q1 = 4'd4 - {1'b0, ang_oct};
+        end
+
+        case ({x_i[3], y_i[3]})
+            2'b00:   ang_lut = ang_q1;           // Q1 (+x, +y), inkl. (0,0) -> 0
+            2'b10:   ang_lut = 4'd8 - ang_q1;    // Q2 (-x, +y), inkl. -x-Achse -> 8
+            2'b11:   ang_lut = 4'd8 + ang_q1;    // Q3 (-x, -y)
+            2'b01:   ang_lut = 4'd0 - ang_q1;    // Q4 (+x, -y), mod 16 (0 bleibt 0)
+            default: ang_lut = 4'd0;
+        endcase
+    end
+
+    // Timing- & Handshake-Logik (14 Takte Latenz, 1 Sample / 15 Takte)
+    always_comb begin
+        busy_d      = busy_q;
+        cnt_d       = cnt_q;
+        r_buf_d     = r_buf_q;
+        angle_buf_d = angle_buf_q;
+        r_d         = r_q;
+        angle_d     = angle_q;
+        ready_d     = 1'b0;
+        valid_d     = 1'b0;
+
+        if (!busy_q) begin
+            // Entspricht Ready und Output des Originals
+            if (valid_i == 1'b1) begin
+                busy_d      = 1'b1;
+                cnt_d       = 4'd0;
+                r_buf_d     = r_lut;
+                angle_buf_d = ang_lut;
+            end else begin
+                ready_d     = 1'b1;
             end
-            Cordic_0: begin
-                state_d = Cordic_1;
-                a = 15'sd1024;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_1: begin
-                state_d = Cordic_2;
-                a = 15'sd605;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_2: begin
-                state_d = Cordic_3;
-                a = 15'sd319;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_3: begin
-                state_d = Cordic_4;
-                a = 15'sd162;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_4: begin
-                state_d = Cordic_5;
-                a = 15'sd81;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_5: begin
-                state_d = Cordic_6;
-                a = 15'sd41;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_6: begin
-                state_d = Cordic_7;
-                a = 15'sd20;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_7: begin
-                state_d = Cordic_8;
-                a = 15'sd10;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_8: begin
-                state_d = Scale_0;
-                a = 15'sd5;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = 15'sd256;
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = 15'sd256;
-                    z_d = z_q + a;
-                end
-            end
-            Scale_0: begin
-                state_d = Scale_1;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> 1);
-                z_d = z_q + 15'sd256;
-            end
-            Scale_1: begin
-                state_d = Scale_2;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> 4);
-                z_d = z_q;
-            end
-            Scale_2: begin
-                state_d = Scale_3;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> 5);
-                z_d = z_q;
-            end
-            Scale_3: begin
-                state_d = Scale_4;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> 7);
-                z_d = z_q;
-            end
-            Scale_4: begin
-                state_d = Output;
-                x_d = x_q;
-                y_d = y_q + (x_q >>> 8);
-                z_d = z_q;
+        end else begin
+            if (cnt_q == LAST_CNT) begin
+                busy_d  = 1'b0;
+                cnt_d   = 4'd0;
+                r_d     = r_buf_q;
+                angle_d = angle_buf_q;
                 ready_d = 1'b1;
                 valid_d = 1'b1;
-                if (y_d > 15'sd7680) begin
-                    r_d = 4'd15;
-                end else if (y_d < 15'sd0) begin
-                    r_d = 4'd0;
-                end else begin
-                    r_d = y_d[12:9];
-                end
-
-                if (x_q == 15'sd0) begin
-                    angle_d = 4'd0;
-                end else begin
-                    angle_d = z_q[12:9];
-                end
+            end else begin
+                cnt_d   = cnt_q + 4'd1;
             end
-            default: begin
-                state_d = Ready; // handles parasitic/illegal states
-            end
-        endcase
-    end // always_comb
+        end
+    end
 
-    //state transition
+    // Zustands- und Ausgangsregister
     always_ff @(posedge clk_ci) begin
         if (rst_ni == 1'b0) begin
-            state_q <= Ready;
-            x_q <=15'sd0;
-            y_q <=15'sd0;
-            z_q <=15'sd0;
-            r_q <=4'sd0;
-            angle_q <=4'sd0;
-            ready_q <= 1'b1;
-            valid_q <= 1'b0;
+            busy_q      <= 1'b0;
+            cnt_q       <= 4'd0;
+            r_buf_q     <= 4'd0;
+            angle_buf_q <= 4'd0;
+            r_q         <= 4'd0;
+            angle_q     <= 4'd0;
+            ready_q     <= 1'b1;
+            valid_q     <= 1'b0;
         end else begin
-            state_q <= state_d;
-            x_q <= x_d;
-            y_q <= y_d;
-            z_q <= z_d;
-            r_q <= r_d;
-            angle_q <= angle_d;
-            ready_q <= ready_d;
-            valid_q <= valid_d;
+            busy_q      <= busy_d;
+            cnt_q       <= cnt_d;
+            r_buf_q     <= r_buf_d;
+            angle_buf_q <= angle_buf_d;
+            r_q         <= r_d;
+            angle_q     <= angle_d;
+            ready_q     <= ready_d;
+            valid_q     <= valid_d;
         end
-    end // always_ff
-
-    //Output
-    always_comb begin
-        r_o = r_q; 
-        angle_o = angle_q;
-        ready_o = ready_q;
-        valid_o = valid_q;
     end
+
+    assign r_o     = r_q;
+    assign angle_o = angle_q;
+    assign ready_o = ready_q;
+    assign valid_o = valid_q;
 
 endmodule

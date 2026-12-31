@@ -30,16 +30,8 @@ module ccnc_4bit (
   output logic        [3:0] r_o,
   output logic        [3:0] angle_o
 );
-    typedef enum logic [3:0] {
-        Cordic_0,
-        Cordic_1,
-        Cordic_2,
-        Cordic_3,
-        Cordic_4,
-        Cordic_5,
-        Cordic_6,
-        Cordic_7,
-        Cordic_8,
+    typedef enum logic [2:0] {
+        Cordic,
         Ready,
         Scale_0,
         Scale_1,
@@ -49,12 +41,26 @@ module ccnc_4bit (
         Output
     } state_t;
 
-
+    logic [2:0] cordic_count_d, cordic_count_q;
     state_t state_q, state_d; //state
     logic signed [14:0] x_q, y_q, z_q, x_d, y_d, z_d; //Registers
     logic signed ready_q, valid_q, ready_d, valid_d; //Registers
     logic [3:0] r_q, angle_q, r_d, angle_d;
     logic signed [14:0] a;
+    always_comb begin
+        case (cordic_count_q)
+            3'd0: a = 15'sd1024;
+            3'd1: a = 15'sd605;
+            3'd2: a = 15'sd319;
+            3'd3: a = 15'sd162;
+            3'd4: a = 15'sd81;
+            3'd5: a = 15'sd40;
+            3'd6: a = 15'sd20;
+            3'd7: a = 15'sd10;
+            3'd8: a = 15'sd5;
+        endcase
+    end
+
     //combinatorical logic
     always_comb begin
         state_d = state_q;
@@ -69,7 +75,8 @@ module ccnc_4bit (
         case (state_q)
             Ready, Output: begin
                 if(valid_i == 1'b1) begin
-                    state_d = Cordic_0;
+                    state_d = Cordic;
+                    cordic_count_d = 3'd0;
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
@@ -84,9 +91,9 @@ module ccnc_4bit (
                     ready_d = 1'b1;
                 end
             end
-            Cordic_0: begin
-                state_d = Cordic_1;
-                a = 15'sd1024;
+            Cordic: begin
+                state_d = (cordic_count_q == 3'd8) ? Scale_0 : Cordic;
+                cordic_count_d = cordic_count_q+1;
                 if (y_q < 0) begin
                     x_d = x_q - (y_q >>> state_q);
                     y_d = y_q + (x_q >>> state_q);
@@ -96,109 +103,8 @@ module ccnc_4bit (
                     y_d = y_q - (x_q >>> state_q);
                     z_d = z_q + a;
                 end
-            end
-            Cordic_1: begin
-                state_d = Cordic_2;
-                a = 15'sd605;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_2: begin
-                state_d = Cordic_3;
-                a = 15'sd319;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_3: begin
-                state_d = Cordic_4;
-                a = 15'sd162;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_4: begin
-                state_d = Cordic_5;
-                a = 15'sd81;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_5: begin
-                state_d = Cordic_6;
-                a = 15'sd41;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_6: begin
-                state_d = Cordic_7;
-                a = 15'sd20;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_7: begin
-                state_d = Cordic_8;
-                a = 15'sd10;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = y_q + (x_q >>> state_q);
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = y_q - (x_q >>> state_q);
-                    z_d = z_q + a;
-                end
-            end
-            Cordic_8: begin
-                state_d = Scale_0;
-                a = 15'sd5;
-                if (y_q < 0) begin
-                    x_d = x_q - (y_q >>> state_q);
-                    y_d = 15'sd256;
-                    z_d = z_q - a;
-                end else begin
-                    x_d = x_q + (y_q >>> state_q);
-                    y_d = 15'sd256;
-                    z_d = z_q + a;
+                if(cordic_count_q == 3'd8)begin
+                    y_d=15'sd256;
                 end
             end
             Scale_0: begin
@@ -263,6 +169,7 @@ module ccnc_4bit (
             angle_q <=4'sd0;
             ready_q <= 1'b1;
             valid_q <= 1'b0;
+            cordic_count_q <=3'd0;
         end else begin
             state_q <= state_d;
             x_q <= x_d;
@@ -272,6 +179,7 @@ module ccnc_4bit (
             angle_q <= angle_d;
             ready_q <= ready_d;
             valid_q <= valid_d;
+            cordic_count_q<=cordic_count_d;
         end
     end // always_ff
 

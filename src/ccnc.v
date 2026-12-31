@@ -66,7 +66,7 @@ module ccnc_4bit (
             Cordic_5:    a = 15'sd41;
             Cordic_6:    a = 15'sd20;
             Cordic_7:    a = 15'sd10;
-            Cordic_8:    a = (y_q<0) ? -15'sd251 : 15'sd261; //combine cordic and adding 256 for the next step
+            Cordic_8:    a = 15'sd5; 
             default: a = 15'sd0;
         endcase
     end
@@ -97,11 +97,11 @@ module ccnc_4bit (
                     if(x_i<0) begin
                         x_d = -$signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = -$signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd4096;
+                        z_d = 15'sd4352;
                     end else begin
                         x_d = $signed({{2{x_i[3]}}, x_i, 9'b0});
                         y_d = $signed({{2{y_i[3]}}, y_i, 9'b0});
-                        z_d = 15'sd0;
+                        z_d = 15'sd256;
                     end
                 end else begin
                     state_d = Ready;

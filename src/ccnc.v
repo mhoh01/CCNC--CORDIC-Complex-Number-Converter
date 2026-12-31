@@ -133,7 +133,7 @@ module ccnc_4bit (
                 end
             end
             Scale_0, Scale_1, Scale_2, Scale_3: begin
-                state_d = Scale_2;
+                state_d = state_t'(state_q + 4'd1);
                 x_d = x_q;
                 y_d = y_q + (x_q >>> scale_factor);
                 z_d = z_q;
